@@ -9,35 +9,58 @@ import FormHelperText from '@mui/material/FormHelperText'
 import OpenBook from './OpenBook'
 import BookCover from './BookCover'
 import CATEGORIES from '../utils/categories'
+import READING_STATUSES from '../utils/readingStatus'
+import { localToday } from '../utils/formatDate'
 
-const TITLE_MAX = 50
+const TITLE_MAX = 100
+const AUTHOR_MAX = 100
 const CONTENT_MIN = 10
 const CONTENT_MAX = 1000
 
 // 등록/수정 폼: 펼친 책 (왼쪽: 표지 미리보기 / 오른쪽: 입력칸)
 // 입력 state는 폼 안에, 저장은 App에 알리기
-function BookForm({ book, onSubmit, onCancel }) {
+// - book: 수정할 서재 항목 (없으면 새로 등록). 수정할 때는 독서 상태, 날짜, 별점, 리뷰만 고칠 수 있음
+// - catalogBook: 전체 도서에서 고른 책. 있으면 제목, 저자, 카테고리는 고칠 수 없고 독서 상태, 별점, 리뷰만 입력
+// - 둘 다 없으면: 찾는 책이 없어서 직접 입력 (제목, 저자, 카테고리도 입력)
+function BookForm({ book, catalogBook, onSubmit, onCancel }) {
+  const locked = Boolean(catalogBook)
+  const editing = Boolean(book)
+  // 제목, 저자, 카테고리를 고칠 수 없는 경우: 고른 책이거나 수정 중 (명세: 공통 도서 정보는 수정 불가)
+  const bookInfoFixed = locked || editing
+  const source = catalogBook ?? book // 제목, 저자, 카테고리를 채울 책
   const [form, setForm] = useState({
-    title: book?.title || '',
-    author: book?.author || '',
+    title: source?.title || '',
+    author: source?.author || '',
     content: book?.content || '',
     coverImageUrl: book?.coverImageUrl || '', // 표지 미리보기용 (저장할 때는 보내지 않음)
     rating: book?.rating || '',
-    category: book?.category || '',
+    category: source?.category || '',
+    readingStatus: book?.readingStatus || 'COMPLETED', // 명세: 책 꽂기에서 안 보내면 COMPLETED
+    startedAt: book?.startedAt || '', // 날짜는 수정할 때만 입력 ('YYYY-MM-DD', 비우면 서버가 상태에 맞춰 채움)
+    completedAt: book?.completedAt || '',
   })
 
   const [errors, setErrors] = useState({})
 
   function validate(values) {
     const newErrors = {}
-    if (!values.title.trim()) newErrors.title = '제목을 입력하세요.'
-    else if (values.title.trim().length > TITLE_MAX) newErrors.title = `제목은 ${TITLE_MAX}자 이하로 입력하세요.`
-    if (!values.author.trim()) newErrors.author = '저자를 입력하세요.'
-    if (!values.category) newErrors.category = '카테고리를 선택하세요.'
+    // 고른 책이나 수정 중인 책의 제목, 저자, 카테고리는 고칠 수 없어서 검사하지 않음
+    if (!bookInfoFixed) {
+      if (!values.title.trim()) newErrors.title = '제목을 입력하세요.'
+      else if (values.title.trim().length > TITLE_MAX) newErrors.title = `제목은 ${TITLE_MAX}자 이하로 입력하세요.`
+      if (!values.author.trim()) newErrors.author = '저자를 입력하세요.'
+      else if (values.author.trim().length > AUTHOR_MAX) newErrors.author = `저자는 ${AUTHOR_MAX}자 이하로 입력하세요.`
+      if (!values.category) newErrors.category = '카테고리를 선택하세요.'
+    }
     if (!values.rating) newErrors.rating = '별점을 선택하세요.'
     if (!values.content.trim()) newErrors.content = '내용을 입력하세요.'
     else if (values.content.trim().length < CONTENT_MIN) newErrors.content = '내용을 10자 이상 입력하세요.'
     else if (values.content.trim().length > CONTENT_MAX) newErrors.content = '내용을 1000자 이하 입력하세요.'
+    // 날짜 (명세 6.4): 미래 날짜 불가, 완독일은 시작일보다 앞설 수 없음
+    const today = localToday()
+    if (values.startedAt > today) newErrors.startedAt = '미래 날짜는 고를 수 없어요.'
+    if (values.completedAt > today) newErrors.completedAt = '미래 날짜는 고를 수 없어요.'
+    else if (values.startedAt && values.completedAt && values.completedAt < values.startedAt) newErrors.completedAt = '완독일은 시작일보다 앞설 수 없어요.'
     return newErrors
   }
 
@@ -45,6 +68,17 @@ function BookForm({ book, onSubmit, onCancel }) {
   function handleChange(name, value) {
     setForm({ ...form, [name]: value })
     if (errors[name]) setErrors({ ...errors, [name]: '' })
+  }
+
+  // 독서 상태를 바꾸면 그 상태에 없는 날짜는 비움 (읽고 싶은 책 -> 둘 다, 읽는 중 -> 완독일)
+  function handleStatusChange(value) {
+    setForm({
+      ...form,
+      readingStatus: value,
+      startedAt: value === 'WANT_TO_READ' ? '' : form.startedAt,
+      completedAt: value === 'COMPLETED' ? form.completedAt : '',
+    })
+    setErrors({ ...errors, startedAt: '', completedAt: '' })
   }
 
   function handleSubmit(event) {
@@ -69,23 +103,57 @@ function BookForm({ book, onSubmit, onCancel }) {
 
   const right = <Box component="form" noValidate onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
     <Typography variant="h5" component="h1">{book ? '책 정보 고치기' : '새 책 꽂기'}</Typography>
+    {locked && <Typography variant="body2" color="text.secondary">
+      전체 도서에서 고른 책이에요. 독서 상태와 별점, 리뷰를 남기고 꽂아 주세요.
+    </Typography>}
+    {editing && <Typography variant="body2" color="text.secondary">
+      제목, 저자, 카테고리는 모든 회원이 함께 쓰는 정보라 고칠 수 없어요.
+    </Typography>}
+    {!book && !locked && <Typography variant="body2" color="text.secondary">
+      검색에 없는 책을 직접 입력해요. 입력한 책은 전체 도서에도 추가돼요.
+    </Typography>}
     <TextField
-      id="title" label="제목" required value={form.title}
+      id="title" label="제목" required value={form.title} disabled={bookInfoFixed}
       onChange={(event) => handleChange('title', event.target.value)}
       error={!!errors.title} helperText={errors.title}
     />
     <TextField
-      id="author" label="저자" required value={form.author}
+      id="author" label="저자" required value={form.author} disabled={bookInfoFixed}
       onChange={(event) => handleChange('author', event.target.value)}
       error={!!errors.author} helperText={errors.author}
     />
     <TextField
-      id="category" select label="카테고리" required value={form.category}
+      id="category" select label="카테고리" required value={form.category} disabled={bookInfoFixed}
       onChange={(event) => handleChange('category', event.target.value)}
       error={!!errors.category} helperText={errors.category}
     >
       {CATEGORIES.map((category) => <MenuItem key={category} value={category}>{category}</MenuItem>)}
     </TextField>
+    <TextField
+      id="readingStatus" select label="독서 상태" value={form.readingStatus}
+      onChange={(event) => handleStatusChange(event.target.value)}
+    >
+      {READING_STATUSES.map((status) => <MenuItem key={status.value} value={status.value}>{status.label}</MenuItem>)}
+    </TextField>
+    {/* 읽은 기간: 수정할 때만 (새로 꽂을 때는 서버가 상태에 맞춰 채움). 상태에 없는 날짜 칸은 막음 */}
+    {editing && <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+      <TextField
+        id="startedAt" label="읽기 시작한 날" type="date" value={form.startedAt}
+        disabled={form.readingStatus === 'WANT_TO_READ'}
+        onChange={(event) => handleChange('startedAt', event.target.value)}
+        error={!!errors.startedAt} helperText={errors.startedAt || '비우면 자동으로 채워져요'}
+        slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: localToday() } }}
+        sx={{ flex: 1, minWidth: 160 }}
+      />
+      <TextField
+        id="completedAt" label="완독한 날" type="date" value={form.completedAt}
+        disabled={form.readingStatus !== 'COMPLETED'}
+        onChange={(event) => handleChange('completedAt', event.target.value)}
+        error={!!errors.completedAt} helperText={errors.completedAt || ' '}
+        slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: form.startedAt || undefined, max: localToday() } }}
+        sx={{ flex: 1, minWidth: 160 }}
+      />
+    </Box>}
     <Box id="rating" tabIndex={-1} sx={{ outline: 'none' }}>
       <Typography component="legend" variant="body2" color={errors.rating ? 'error' : 'text.secondary'}>별점 *</Typography>
       <Rating

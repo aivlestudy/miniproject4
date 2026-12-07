@@ -19,6 +19,7 @@ import DeleteIcon from '@mui/icons-material/Delete'
 import OpenBook from './OpenBook'
 import BookCover from './BookCover'
 import formatDate from '../utils/formatDate'
+import { getReadingStatus } from '../utils/readingStatus'
 
 const QUALITIES = [
   { value: 'low', label: '낮음 (빠름)' },
@@ -30,6 +31,7 @@ const QUALITIES = [
 function BookDetail({ book, onEdit, onDelete, onGenerateCover, coverBusy, generating }) {
   const [quality, setQuality] = useState('medium')
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const status = getReadingStatus(book.readingStatus)
 
   const left = <>
     <BookCover book={book} width={220} />
@@ -51,11 +53,16 @@ function BookDetail({ book, onEdit, onDelete, onGenerateCover, coverBusy, genera
     <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 1 }}>
       {book.author && <Typography color="text.secondary">{book.author}</Typography>}
       {book.category && <Chip label={book.category} size="small" color="primary" variant="outlined" />}
+      {status && <Chip label={status.label} size="small" sx={{ bgcolor: status.color, color: '#fff', fontWeight: 700 }} />}
       {book.rating ? <Rating value={book.rating} readOnly sx={{ color: 'secondary.main', '& .MuiRating-iconEmpty': { color: '#d6d3cc' } }} /> : null}
     </Box>
     <Divider sx={{ my: 2 }} />
     <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.8, flex: 1 }}>{book.content}</Typography>
-    <Typography variant="caption" color="text.secondary" sx={{ mt: 3 }}>
+    {/* 읽은 기간 (시작일이 있을 때만) */}
+    {book.startedAt && <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>
+      읽기 시작 {formatDate(book.startedAt)}{book.completedAt && <> · 완독 {formatDate(book.completedAt)}</>}
+    </Typography>}
+    <Typography variant="caption" color="text.secondary" sx={{ mt: book.startedAt ? 0.5 : 3 }}>
       등록 {formatDate(book.createdAt)} · 수정 {formatDate(book.updatedAt)}
     </Typography>
     <Box sx={{ display: 'flex', gap: 1, mt: 2, justifyContent: 'flex-end' }}>
