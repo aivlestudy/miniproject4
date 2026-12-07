@@ -12,3 +12,12 @@ export function localToday() {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
+
+
+// 분을 '1시간 30분'처럼 표시 (60분 미만은 '45분', 딱 맞으면 '2시간')
+export function formatMinutes(minutes) {
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (hours === 0) return `${rest}분`
+  return rest === 0 ? `${hours}시간` : `${hours}시간 ${rest}분`
+}

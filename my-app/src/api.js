@@ -13,19 +13,18 @@ const TEST_BASE = 'http://localhost:3000'
 // json-server는 JWT를 발급하지 못해서 가짜 토큰으로 로그인 흐름만 흉내 냄 (백엔드 연동 시 false)
 const USE_MOCK_AUTH = false
 
-// json-server에는 전체 도서 API가 없어서 catalog 컬렉션으로 GET /books를 흉내 냄 (백엔드 연동 시 false)
-const USE_MOCK_BOOKS = true
+// true면 도서(전체 도서, 내 서재)를 json-server로 흉내 냄 (catalog, books 컬렉션)
+const USE_MOCK_BOOKS = false
 
-// 캘린더 API는 백엔드에 있지만, 기록이 붙는 서재가 아직 json-server라 캘린더도 calendars 컬렉션으로 흉내 냄
-// (서재 API가 백엔드에 생기면 USE_MOCK_BOOKS와 함께 false)
-const USE_MOCK_CALENDARS = true
+// true면 캘린더를 json-server로 흉내 냄 (calendars 컬렉션). 기록이 서재 책에 붙어서 USE_MOCK_BOOKS와 같은 값으로 둠
+const USE_MOCK_CALENDARS = USE_MOCK_BOOKS
 
-// 실제로 요청을 보낼 주소: 백엔드와 연동할 때 REAL_BASE로 바꾸기
-const API_BASE = TEST_BASE
+// 도서, 캘린더 요청을 보낼 주소
+const API_BASE = USE_MOCK_BOOKS ? TEST_BASE : REAL_BASE
 
-// 회원 기능(/auth, /members)은 백엔드에 먼저 연결하고, 도서는 아직 json-server로
-// (도서까지 백엔드에 연결하면 API_BASE = REAL_BASE로 바꾸고 이 구분은 지움)
+// 회원 기능(/auth, /members) 요청을 보낼 주소
 const AUTH_BASE = USE_MOCK_AUTH ? TEST_BASE : REAL_BASE
+
 function baseOf(path) {
   return path.startsWith('/auth/') || path.startsWith('/members') ? AUTH_BASE : API_BASE
 }
@@ -54,6 +53,7 @@ function errorMessageOf(status, body, code, fallback) {
   if (body?.code && body?.message) return body.message // 명세 형식인데 모르는 코드면 서버 문구 그대로
   if (status === 400) return ERROR_MESSAGES.INVALID_INPUT // Spring 기본 400은 영어 문구라 대신 씀
   if (status >= 500) return ERROR_MESSAGES.INTERNAL_ERROR
+  if (body?.message) return body.message // 지금 백엔드: 404, 409, 422 등은 message에 한글 문구
   return fallback
 }
 
@@ -112,9 +112,21 @@ function toUserBook({ id, catalogNo, ...book }) {
   return { userBookId: id, bookId: catalogNo, ...book }
 }
 
-export const getBooks = async () => (await request('/books')).map(toUserBook)
-export const getBook = async (userBookId) => toUserBook(await request(`/books/${userBookId}`))
-export const deleteBook = (userBookId) => request(`/books/${userBookId}`, 'DELETE')
+// 내 서재 목록 (명세 6.2)
+export async function getBooks() {
+  if (!USE_MOCK_BOOKS) return request('/user-books')
+  return (await request('/books')).map(toUserBook)
+}
+
+// 내 서재 책 상세 (명세 6.3): 백엔드는 독서 기록 합계 stats도 함께 줌
+export async function getBook(userBookId) {
+  if (!USE_MOCK_BOOKS) return request(`/user-books/${userBookId}`)
+  return toUserBook(await request(`/books/${userBookId}`))
+}
+
+// 내 서재에서 빼기 (명세 6.5): 그 책의 독서 기록도 함께 지워짐
+export const deleteBook = (userBookId) => request(USE_MOCK_BOOKS ? `/books/${userBookId}` : `/user-books/${userBookId}`, 'DELETE')
+
 // 수정 (명세 6.4 PATCH): 보낸 필드만 바꿈. 독서 상태를 바꾸면 날짜를 규칙대로 맞춤
 export async function updateBook(userBookId, changes) {
   if (!USE_MOCK_BOOKS) return request(`/user-books/${userBookId}`, 'PATCH', changes)
@@ -207,8 +219,9 @@ export async function getCatalogBook(bookId) {
 // 둘 중 하나만 보냄. 이미 내 서재에 있는 책이면 409
 export async function addToShelf({ bookId, newBook, readingStatus, rating, content }) {
   if (!USE_MOCK_BOOKS) {
-    const target = bookId ? { bookId } : { newBook }
-    return request('/user-books', 'POST', { ...target, readingStatus, rating, content })
+    // 지금 백엔드는 bookId만 받음 (직접 입력한 새 책은 아직 등록할 수 없음)
+    if (!bookId) throw new ApiError(400, '직접 입력한 책은 아직 등록할 수 없어요. 목록에서 책을 골라 주세요.')
+    return request('/user-books', 'POST', { bookId, readingStatus, rating, content })
   }
 
   // json-server: 서버가 할 일을 흉내 냄 (새 도서 추가 -> 중복 확인 -> 공통 도서 정보 합치기 -> 날짜 채우기)
@@ -295,6 +308,14 @@ export async function getMonthlyCalendar(yearMonth) {
 export async function getDailyCalendar(date) {
   if (!USE_MOCK_CALENDARS) return request(`/calendars/daily?date=${date}`)
   return (await mockCalendars()).filter((record) => record.readingDate === date)
+}
+
+// 책별 기록 (명세 7.2): 이 책의 기록을 읽은 날짜 최근순으로
+export async function getBookCalendars(userBookId) {
+  if (!USE_MOCK_CALENDARS) return request(`/user-books/${userBookId}/calendars`)
+  return (await mockCalendars())
+    .filter((record) => String(record.userBookId) === String(userBookId))
+    .sort((a, b) => b.readingDate.localeCompare(a.readingDate) || b.calendarId - a.calendarId)
 }
 
 // 기록 작성 (명세 7.1): record = { readingDate, pagesRead, readingMinutes, memo }

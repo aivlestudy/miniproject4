@@ -10,7 +10,6 @@ import OpenBook from './OpenBook'
 import BookCover from './BookCover'
 import CATEGORIES from '../utils/categories'
 import READING_STATUSES from '../utils/readingStatus'
-import { localToday } from '../utils/formatDate'
 
 const TITLE_MAX = 100
 const AUTHOR_MAX = 100
@@ -19,7 +18,7 @@ const CONTENT_MAX = 1000
 
 // 등록/수정 폼: 펼친 책 (왼쪽: 표지 미리보기 / 오른쪽: 입력칸)
 // 입력 state는 폼 안에, 저장은 App에 알리기
-// - book: 수정할 서재 항목 (없으면 새로 등록). 수정할 때는 독서 상태, 날짜, 별점, 리뷰만 고칠 수 있음
+// - book: 수정할 서재 항목 (없으면 새로 등록). 수정할 때는 독서 상태, 별점, 리뷰만 고칠 수 있음
 // - catalogBook: 전체 도서에서 고른 책. 있으면 제목, 저자, 카테고리는 고칠 수 없고 독서 상태, 별점, 리뷰만 입력
 // - 둘 다 없으면: 찾는 책이 없어서 직접 입력 (제목, 저자, 카테고리도 입력)
 function BookForm({ book, catalogBook, onSubmit, onCancel }) {
@@ -36,8 +35,6 @@ function BookForm({ book, catalogBook, onSubmit, onCancel }) {
     rating: book?.rating || '',
     category: source?.category || '',
     readingStatus: book?.readingStatus || 'COMPLETED', // 명세: 책 꽂기에서 안 보내면 COMPLETED
-    startedAt: book?.startedAt || '', // 날짜는 수정할 때만 입력 ('YYYY-MM-DD', 비우면 서버가 상태에 맞춰 채움)
-    completedAt: book?.completedAt || '',
   })
 
   const [errors, setErrors] = useState({})
@@ -56,11 +53,6 @@ function BookForm({ book, catalogBook, onSubmit, onCancel }) {
     if (!values.content.trim()) newErrors.content = '내용을 입력하세요.'
     else if (values.content.trim().length < CONTENT_MIN) newErrors.content = '내용을 10자 이상 입력하세요.'
     else if (values.content.trim().length > CONTENT_MAX) newErrors.content = '내용을 1000자 이하 입력하세요.'
-    // 날짜 (명세 6.4): 미래 날짜 불가, 완독일은 시작일보다 앞설 수 없음
-    const today = localToday()
-    if (values.startedAt > today) newErrors.startedAt = '미래 날짜는 고를 수 없어요.'
-    if (values.completedAt > today) newErrors.completedAt = '미래 날짜는 고를 수 없어요.'
-    else if (values.startedAt && values.completedAt && values.completedAt < values.startedAt) newErrors.completedAt = '완독일은 시작일보다 앞설 수 없어요.'
     return newErrors
   }
 
@@ -70,16 +62,6 @@ function BookForm({ book, catalogBook, onSubmit, onCancel }) {
     if (errors[name]) setErrors({ ...errors, [name]: '' })
   }
 
-  // 독서 상태를 바꾸면 그 상태에 없는 날짜는 비움 (읽고 싶은 책 -> 둘 다, 읽는 중 -> 완독일)
-  function handleStatusChange(value) {
-    setForm({
-      ...form,
-      readingStatus: value,
-      startedAt: value === 'WANT_TO_READ' ? '' : form.startedAt,
-      completedAt: value === 'COMPLETED' ? form.completedAt : '',
-    })
-    setErrors({ ...errors, startedAt: '', completedAt: '' })
-  }
 
   function handleSubmit(event) {
     event.preventDefault()
@@ -131,29 +113,11 @@ function BookForm({ book, catalogBook, onSubmit, onCancel }) {
     </TextField>
     <TextField
       id="readingStatus" select label="독서 상태" value={form.readingStatus}
-      onChange={(event) => handleStatusChange(event.target.value)}
+      onChange={(event) => handleChange('readingStatus', event.target.value)}
+      helperText="읽기 시작한 날, 완독한 날은 독서 상태에 맞춰 자동으로 채워져요."
     >
       {READING_STATUSES.map((status) => <MenuItem key={status.value} value={status.value}>{status.label}</MenuItem>)}
     </TextField>
-    {/* 읽은 기간: 수정할 때만 (새로 꽂을 때는 서버가 상태에 맞춰 채움). 상태에 없는 날짜 칸은 막음 */}
-    {editing && <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
-      <TextField
-        id="startedAt" label="읽기 시작한 날" type="date" value={form.startedAt}
-        disabled={form.readingStatus === 'WANT_TO_READ'}
-        onChange={(event) => handleChange('startedAt', event.target.value)}
-        error={!!errors.startedAt} helperText={errors.startedAt || '비우면 자동으로 채워져요'}
-        slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: localToday() } }}
-        sx={{ flex: 1, minWidth: 160 }}
-      />
-      <TextField
-        id="completedAt" label="완독한 날" type="date" value={form.completedAt}
-        disabled={form.readingStatus !== 'COMPLETED'}
-        onChange={(event) => handleChange('completedAt', event.target.value)}
-        error={!!errors.completedAt} helperText={errors.completedAt || ' '}
-        slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: form.startedAt || undefined, max: localToday() } }}
-        sx={{ flex: 1, minWidth: 160 }}
-      />
-    </Box>}
     <Box id="rating" tabIndex={-1} sx={{ outline: 'none' }}>
       <Typography component="legend" variant="body2" color={errors.rating ? 'error' : 'text.secondary'}>별점 *</Typography>
       <Rating

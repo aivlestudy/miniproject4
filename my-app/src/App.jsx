@@ -165,12 +165,10 @@ function App() {
         saved = await addToShelf({ bookId: pickedBook.bookId, readingStatus: form.readingStatus, rating: values.rating, content: values.content })
         setBooks((current) => [saved, ...current])
       } else if (selected) {
-        // 수정 (명세 6.4 PATCH): 독서 상태, 날짜, 별점, 리뷰 중 바뀐 것만 보냄
+        // 수정 (명세 6.4 PATCH): 독서 상태, 별점, 리뷰 중 바뀐 것만 보냄 (날짜는 서버가 상태에 맞춰 채움)
         // 제목, 저자, 카테고리는 공통 도서 정보라 보내지 않음 (보내면 400). 수정 시각은 서버가 채움
         const edited = {
           readingStatus: form.readingStatus,
-          startedAt: form.startedAt || null,
-          completedAt: form.completedAt || null,
           rating: values.rating,
           content: values.content,
         }
@@ -191,8 +189,8 @@ function App() {
       go('myshelf')
       setNotice(selected ? '도서를 수정했습니다.' : '도서를 등록했습니다.')
     } catch (error) {
-      // 409: 이미 내 서재에 있는 책, 422: 독서 기록이 있는 책을 읽고 싶은 책으로 바꿈
-      setNotice(error.status === 409 || error.status === 422 ? error.message : '저장에 실패했습니다. 서버 연결을 확인해 주세요.')
+      // 서버가 답한 실패(ApiError, status 있음)는 그 문구를, 서버에 닿지 못했으면 연결 안내를 보여 줌
+      setNotice(error.status ? error.message : '저장에 실패했습니다. 서버 연결을 확인해 주세요.')
     }
   }
 

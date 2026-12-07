@@ -18,6 +18,7 @@ import EditIcon from '@mui/icons-material/Edit'
 import DeleteIcon from '@mui/icons-material/Delete'
 import OpenBook from './OpenBook'
 import BookCover from './BookCover'
+import BookRecords from './BookRecords'
 import formatDate from '../utils/formatDate'
 import { getReadingStatus } from '../utils/readingStatus'
 
@@ -58,6 +59,8 @@ function BookDetail({ book, onEdit, onDelete, onGenerateCover, coverBusy, genera
     </Box>
     <Divider sx={{ my: 2 }} />
     <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.8, flex: 1 }}>{book.content}</Typography>
+    {/* 이 책의 독서 기록 (캘린더에서 남긴 기록) */}
+    <BookRecords userBookId={book.userBookId} />
     {/* 읽은 기간 (시작일이 있을 때만) */}
     {book.startedAt && <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>
       읽기 시작 {formatDate(book.startedAt)}{book.completedAt && <> · 완독 {formatDate(book.completedAt)}</>}

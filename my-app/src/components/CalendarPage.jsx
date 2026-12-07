@@ -19,7 +19,7 @@ import EditIcon from '@mui/icons-material/Edit'
 import DeleteIcon from '@mui/icons-material/Delete'
 import CalendarRecordDialog from './CalendarRecordDialog'
 import { getMonthlyCalendar, getDailyCalendar, createCalendar, updateCalendar, deleteCalendar } from '../api'
-import { localToday } from '../utils/formatDate'
+import { localToday, formatMinutes } from '../utils/formatDate'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
@@ -28,13 +28,6 @@ function shiftMonth(yearMonth, diff) {
     const [year, month] = yearMonth.split('-').map(Number)
     const date = new Date(year, month - 1 + diff, 1)
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
-}
-
-function formatMinutes(minutes) {
-    const hours = Math.floor(minutes / 60)
-    const rest = minutes % 60
-    if (hours === 0) return `${rest}분`
-    return rest === 0 ? `${hours}시간` : `${hours}시간 ${rest}분`
 }
 
 function formatDay(date) {
