@@ -3,7 +3,9 @@ import Container from '@mui/material/Container'
 import Snackbar from '@mui/material/Snackbar'
 import Header from './components/Header'
 import BookList from './components/BookList'
-import CatalogList from './components/CatalogList'
+import PublicShelf from './components/PublicShelf'
+import PublicBookDetail from './components/PublicBookDetail'
+import MemberShelf from './components/MemberShelf'
 import BookPicker from './components/BookPicker'
 import BookForm from './components/BookForm'
 import BookDetail from './components/BookDetail'
@@ -11,6 +13,7 @@ import CalendarPage from './components/CalendarPage'
 import LoginForm from './components/LoginForm'
 import SignUp from './components/SignUp'
 import { matchesStatus } from './utils/readingStatus'
+import { normalizeIsbn } from './utils/isbn'
 import { getBooks, getBook, updateBook, deleteBook, getCatalogBook, addToShelf, login, signUp, logout, restoreLogin, setOnAuthExpired, generateCover } from './api'
 
 function App() {
@@ -29,7 +32,11 @@ function App() {
   const [formBack, setFormBack] = useState('myshelf') // 새로 꽂는 폼에서 취소하면 돌아갈 화면
   const [user, setUser] = useState(null) // 로그인한 회원 { memberId, email } (없으면 null)
   const [authChecking, setAuthChecking] = useState(true) // 앱 시작 시 로그인 되살리는 중
+  const [publicItem, setPublicItem] = useState(null) // 공개 서재에서 고른 다른 회원의 항목
+  const [publicBack, setPublicBack] = useState('list') // 읽기 전용 상세에서 돌아갈 화면 (공개 서재 또는 회원 서재)
+  const [memberId, setMemberId] = useState(null) // 보고 있는 다른 회원의 번호 (회원 서재 화면)
   const selected = books.find((book) => String(book.userBookId) === String(selectedId))
+  const myBookIds = new Set(books.map((book) => String(book.userBookId))) // 공개 서재에서 내 책 구분용
   // 검색어로 거르기 -> 독서 상태로 거르기 -> 카테고리로 거르기
   const searched = books.filter((book) => (book.title + book.author + book.content).toLowerCase().includes(search.toLowerCase()))
   const byStatus = searched.filter((book) => matchesStatus(book, status))
@@ -130,6 +137,29 @@ function App() {
     } catch { setNotice('도서 정보를 불러오지 못했습니다.') }
   }
 
+  // 공개 서재(메인)나 회원 서재에서 리뷰를 고름: 내 서재의 책이면 내 상세로, 다른 회원 것이면 읽기 전용 상세로
+  // from: 읽기 전용 상세에서 돌아갈 화면
+  function handlePublicSelect(item, from = 'list') {
+    if (myBookIds.has(String(item.userBookId))) {
+      handleSelect(item.userBookId)
+    } else {
+      setPublicItem(item)
+      setPublicBack(from)
+      go('public')
+    }
+  }
+
+  // 작성자 이름을 누름: 나면 내 책장으로, 다른 회원이면 그 회원의 서재로
+  // (json-server 모드는 작성자 번호가 null이고 모두 내 책이라 내 책장으로)
+  function handleOpenMember(id) {
+    if (id === null || String(id) === String(user?.memberId)) {
+      go('myshelf')
+    } else {
+      setMemberId(id)
+      go('member')
+    }
+  }
+
   // 로그아웃: 회원 정보 지우고 서가로
   function handleLogout() {
     logout()
@@ -180,7 +210,9 @@ function App() {
         setBooks((current) => current.map((book) => String(book.userBookId) === String(saved.userBookId) ? saved : book))
       } else {
         // 찾는 책이 없어서 직접 입력한 책 꽂기 (명세 newBook)
+        // ISBN은 입력했을 때만 ISBN-13으로 정리해서 보냄 (입력 검사는 BookForm에서 끝남)
         const newBook = { title: values.title, author: values.author, category: values.category }
+        if (form.isbn.trim()) newBook.isbn = normalizeIsbn(form.isbn)
         saved = await addToShelf({ newBook, readingStatus: form.readingStatus, rating: values.rating, content: values.content })
         setBooks((current) => [saved, ...current])
       }
@@ -265,12 +297,16 @@ function App() {
   return <>
     <Header page={shownPage} user={user} onNavigate={go} onCalendar={() => go('calendar')} onMyShelf={handleMyShelf} onLogout={handleLogout} />
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
-      {/* 메인: 전체 도서 */}
-      {shownPage === 'list' && <CatalogList onSelect={handleCatalogSelect} />}
+      {/* 메인: 공개 서재 (모든 회원의 읽는 중, 완독 책과 리뷰) */}
+      {shownPage === 'list' && <PublicShelf isMine={(item) => myBookIds.has(String(item.userBookId))} onSelect={handlePublicSelect} onOpenMember={handleOpenMember} />}
+      {shownPage === 'public' && publicItem && <PublicBookDetail item={publicItem} onAddToShelf={() => handleCatalogSelect(publicItem.bookId, 'public')} onOpenMember={handleOpenMember} onBack={() => go(publicBack)} />}
+      {/* 다른 회원의 서재 (읽기 전용) */}
+      {shownPage === 'member' && memberId !== null && <MemberShelf memberId={memberId} onSelect={(item) => handlePublicSelect(item, 'member')} onBack={() => go('list')} />}
       {/* 내 서재 */}
       {shownPage === 'myshelf' && <BookList books={sorted} searchedBooks={searched} statusBooks={byStatus} status={status} onStatus={setStatus} loading={loading} error={error} search={search} onSearch={setSearch} category={category} onCategory={setCategory} sort={sort} onSort={setSort} onSelect={handleSelect} onCreate={handleCreate} />}
       {shownPage === 'form' && <BookForm book={selected} catalogBook={pickedBook} onSubmit={handleSave} onCancel={() => go(selected ? 'detail' : formBack)} />}
-      {shownPage === 'calendar' && <CalendarPage books={books} onOpenBook={handleSelect} onRecordChanged={handleRecordChanged} />}      {shownPage === 'pick' && <BookPicker onPick={(bookId) => handleCatalogSelect(bookId, 'pick')} onManual={handleManualEntry} onCancel={() => go('myshelf')} />}
+      {shownPage === 'calendar' && <CalendarPage books={books} onOpenBook={handleSelect} onRecordChanged={handleRecordChanged} />}
+      {shownPage === 'pick' && <BookPicker onPick={(bookId) => handleCatalogSelect(bookId, 'pick')} onManual={handleManualEntry} onCancel={() => go('myshelf')} />}
       {shownPage === 'detail' && selected && <BookDetail book={selected} onEdit={() => go('form')} onDelete={handleDelete} onGenerateCover={handleGenerateCover} coverBusy={generatingId !== null} generating={generatingId === selected.userBookId} />}
       {shownPage === 'login' && <LoginForm onLogin={handleLogin} onNavigate={go} />}
       {shownPage === 'signup' && <SignUp onSignUp={handleSignUp} onNavigate={go} />}

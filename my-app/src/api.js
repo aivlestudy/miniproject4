@@ -51,7 +51,14 @@ function errorCodeOf(body) {
 function errorMessageOf(status, body, code, fallback) {
   if (code && ERROR_MESSAGES[code]) return ERROR_MESSAGES[code]
   if (body?.code && body?.message) return body.message // 명세 형식인데 모르는 코드면 서버 문구 그대로
-  if (status === 400) return ERROR_MESSAGES.INVALID_INPUT // Spring 기본 400은 영어 문구라 대신 씀
+  if (status === 400) {
+    // 지금 백엔드의 400: 입력 규칙 위반은 errors[].defaultMessage에, 그 밖의 400은 message에 한글 문구
+    // (message가 영어 'Validation failed...'면 쓰지 않음)
+    const firstError = body?.errors?.[0]?.defaultMessage
+    if (firstError) return firstError
+    if (/[가-힣]/.test(body?.message ?? '')) return body.message
+    return ERROR_MESSAGES.INVALID_INPUT
+  }
   if (status >= 500) return ERROR_MESSAGES.INTERNAL_ERROR
   if (body?.message) return body.message // 지금 백엔드: 404, 409, 422 등은 message에 한글 문구
   return fallback
@@ -211,6 +218,50 @@ export async function getCatalogBook(bookId) {
   return { ...book, userBookId: mine[0]?.id ?? null }
 }
 
+// ── 공개 서재 (명세 4.8: GET /user-books/public) ──
+// 홈 화면: 모든 회원(나 포함)의 읽는 중, 완독 책과 리뷰. 꽂은 시각 최신순, 페이지 단위
+// { content: [{ memberId, displayName, userBookId, bookId, title, ... }], page, size, totalElements, totalPages, hasNext }
+export async function getPublicUserBooks({ page = 0, size = 20 } = {}) {
+  if (!USE_MOCK_BOOKS) return request(`/user-books/public?page=${page}&size=${size}`)
+
+  // json-server: 서재가 한 사람 것뿐이라 작성자는 모두 '나'로 두고, 백엔드처럼 거르고 정렬하고 자름
+  const shown = (await request('/books')).map(toUserBook)
+    .filter((book) => book.readingStatus === 'READING' || book.readingStatus === 'COMPLETED')
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((book) => ({ memberId: null, displayName: '나', ...book }))
+  const start = page * size
+  return {
+    content: shown.slice(start, start + size),
+    page,
+    size,
+    totalElements: shown.length,
+    totalPages: Math.ceil(shown.length / size),
+    hasNext: start + size < shown.length,
+  }
+}
+
+// ── 다른 회원 (명세 4.6, 4.7: 보기만 가능) ──
+// 회원 프로필: { memberId, displayName, readingSummary: { wantToReadCount, readingCount, completedCount } }
+export async function getMemberProfile(memberId) {
+  if (!USE_MOCK_BOOKS) return request(`/members/${memberId}`)
+
+  // json-server: 이메일 앞부분을 백엔드처럼 가리고, 권수는 서재(한 사람 것)에서 셈
+  const [user, shelf] = await Promise.all([request(`/users/${memberId}`), request('/books')])
+  const local = user.email.split('@')[0]
+  const countOf = (value) => shelf.filter((book) => book.readingStatus === value).length
+  return {
+    memberId: user.id,
+    displayName: local.slice(0, local.length > 3 ? 3 : 1) + '***',
+    readingSummary: { wantToReadCount: countOf('WANT_TO_READ'), readingCount: countOf('READING'), completedCount: countOf('COMPLETED') },
+  }
+}
+
+// 회원 서재: 그 회원의 서재 항목 전체 (내 서재 목록과 같은 형식, 읽고 싶은 책 포함)
+export async function getMemberUserBooks(memberId) {
+  if (!USE_MOCK_BOOKS) return request(`/members/${memberId}/user-books`)
+  return getBooks() // json-server: 서재가 한 사람 것뿐이라 내 서재로 대신
+}
+
 
 
 // 책 꽂기: 독서 상태, 별점, 리뷰를 함께 저장 (명세 6.1 POST /user-books)
@@ -219,14 +270,15 @@ export async function getCatalogBook(bookId) {
 // 둘 중 하나만 보냄. 이미 내 서재에 있는 책이면 409
 export async function addToShelf({ bookId, newBook, readingStatus, rating, content }) {
   if (!USE_MOCK_BOOKS) {
-    // 지금 백엔드는 bookId만 받음 (직접 입력한 새 책은 아직 등록할 수 없음)
-    if (!bookId) throw new ApiError(400, '직접 입력한 책은 아직 등록할 수 없어요. 목록에서 책을 골라 주세요.')
-    return request('/user-books', 'POST', { bookId, readingStatus, rating, content })
+    const target = bookId ? { bookId } : { newBook }
+    return request('/user-books', 'POST', { ...target, readingStatus, rating, content })
   }
 
   // json-server: 서버가 할 일을 흉내 냄 (새 도서 추가 -> 중복 확인 -> 공통 도서 정보 합치기 -> 날짜 채우기)
   // 명세: 직접 입력한 책은 제목, 저자가 같은 책이 있어도 새로 만듦 (고르지 않은 건 회원의 선택)
-  const id = bookId ?? (await request('/catalog', 'POST', { isbn: null, ...newBook, createdAt: new Date().toISOString() })).id
+  // 단, 같은 ISBN의 책이 이미 있으면 새로 만들지 않고 그 책을 씀 (입력한 제목, 저자는 버림)
+  const sameIsbn = newBook?.isbn ? await request(`/catalog?isbn=${newBook.isbn}`) : []
+  const id = bookId ?? sameIsbn[0]?.id ?? (await request('/catalog', 'POST', { isbn: null, ...newBook, createdAt: new Date().toISOString() })).id
   const exists = await request(`/books?catalogNo=${id}`)
   if (exists.length > 0) throw new ApiError(409, '이미 내 서재에 있는 책입니다.')
   const book = await request(`/catalog/${id}`)
@@ -404,31 +456,14 @@ export async function reissue() {
   return tokens
 }
 
-// 토큰에 든 회원 번호 (JWT 가운데 부분의 sub). 서명은 확인하지 않고 읽기만 함
-function memberIdFromToken(token) {
-  try {
-    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-    return Number(JSON.parse(atob(payload)).sub) || null
-  } catch {
-    return null
-  }
-}
-
-// 내 정보: { memberId, email }
+// 내 정보 (명세 4.4): { memberId, email, readingSummary }
 export async function getMe() {
   if (USE_MOCK_AUTH) {
     const memberId = (getAccessToken() ?? '').replace('mock-access-', '')
     const user = await request(`/users/${memberId}`)
     return { memberId: user.id, email: user.email }
   }
-  try {
-    return await request('/members/me')
-  } catch (error) {
-    // 임시: 백엔드에 GET /members/me가 생기기 전까지(404) 토큰의 회원 번호로 대신 (토큰에 이메일은 없음)
-    const memberId = memberIdFromToken(getAccessToken())
-    if (error.status !== 404 || !memberId) throw error
-    return { memberId, email: null }
-  }
+  return request('/members/me')
 }
 
 // 앱 시작 시 로그인 되살리기: refreshToken이 있으면 재발급 -> 내 정보. 실패하면 null

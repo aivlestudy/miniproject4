@@ -9,6 +9,7 @@ import FormHelperText from '@mui/material/FormHelperText'
 import OpenBook from './OpenBook'
 import BookCover from './BookCover'
 import CATEGORIES from '../utils/categories'
+import { normalizeIsbn } from '../utils/isbn'
 import READING_STATUSES from '../utils/readingStatus'
 
 const TITLE_MAX = 100
@@ -30,6 +31,7 @@ function BookForm({ book, catalogBook, onSubmit, onCancel }) {
   const [form, setForm] = useState({
     title: source?.title || '',
     author: source?.author || '',
+    isbn: source?.isbn || '', // 선택 입력. 고른 책, 수정 중인 책은 그 책의 ISBN을 보여 주기만 함
     content: book?.content || '',
     coverImageUrl: book?.coverImageUrl || '', // 표지 미리보기용 (저장할 때는 보내지 않음)
     rating: book?.rating || '',
@@ -48,6 +50,7 @@ function BookForm({ book, catalogBook, onSubmit, onCancel }) {
       if (!values.author.trim()) newErrors.author = '저자를 입력하세요.'
       else if (values.author.trim().length > AUTHOR_MAX) newErrors.author = `저자는 ${AUTHOR_MAX}자 이하로 입력하세요.`
       if (!values.category) newErrors.category = '카테고리를 선택하세요.'
+      if (values.isbn.trim() && !normalizeIsbn(values.isbn)) newErrors.isbn = 'ISBN이 올바르지 않아요. 10자리 또는 13자리 번호를 확인해 주세요.'
     }
     if (!values.rating) newErrors.rating = '별점을 선택하세요.'
     if (!values.content.trim()) newErrors.content = '내용을 입력하세요.'
@@ -103,6 +106,13 @@ function BookForm({ book, catalogBook, onSubmit, onCancel }) {
       id="author" label="저자" required value={form.author} disabled={bookInfoFixed}
       onChange={(event) => handleChange('author', event.target.value)}
       error={!!errors.author} helperText={errors.author}
+    />
+    <TextField
+      id="isbn" label="ISBN" value={form.isbn} disabled={bookInfoFixed}
+      onChange={(event) => handleChange('isbn', event.target.value)}
+      error={!!errors.isbn}
+      helperText={errors.isbn || (bookInfoFixed ? ' ' : '선택 입력이에요. 10자리, 13자리 모두 되고 하이픈(-)은 있어도 돼요.')}
+      slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 20 } }}
     />
     <TextField
       id="category" select label="카테고리" required value={form.category} disabled={bookInfoFixed}
