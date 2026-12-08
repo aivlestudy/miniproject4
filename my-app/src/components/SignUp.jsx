@@ -7,7 +7,10 @@ import Link from '@mui/material/Link'
 import OpenBook from './OpenBook'
 import Logo from './Logo'
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+// 이메일: 영문, 숫자와 일반 기호(. _ % + -)만. 한글 등 다른 글자는 받지 않음
+// 아이디@도메인.최상위도메인 (예: name.kim@example.co.kr)
+const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/
+const NON_ASCII = /[^\x21-\x7E]/ // 영문, 숫자, 기호가 아닌 글자 (한글, 공백 등)
 const EMAIL_MAX = 100
 const PASSWORD_MIN = 8
 const PASSWORD_MAX = 20
@@ -22,7 +25,8 @@ function SignUp({ onSignUp, onNavigate }) {
     function validate(values) {
         const newErrors = {}
         if (!values.email.trim()) newErrors.email = '이메일을 입력하세요.'
-        else if (!EMAIL_PATTERN.test(values.email.trim())) newErrors.email = '이메일 형식이 올바르지 않습니다.'
+        else if (NON_ASCII.test(values.email.trim())) newErrors.email = '이메일은 영문, 숫자로 입력하세요. 한글은 쓸 수 없어요.'
+        else if (!EMAIL_PATTERN.test(values.email.trim())) newErrors.email = '이메일 형식이 올바르지 않습니다. (예: name@example.com)'
         else if (values.email.trim().length > EMAIL_MAX) newErrors.email = `이메일은 ${EMAIL_MAX}자 이하로 입력하세요.`
         if (!values.password) newErrors.password = '비밀번호를 입력하세요.'
         else if (values.password.length < PASSWORD_MIN || values.password.length > PASSWORD_MAX) newErrors.password = `비밀번호는 ${PASSWORD_MIN}~${PASSWORD_MAX}자로 입력하세요.`
