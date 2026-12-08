@@ -20,8 +20,44 @@ import DeleteIcon from '@mui/icons-material/Delete'
 import CalendarRecordDialog from './CalendarRecordDialog'
 import { getMonthlyCalendar, getDailyCalendar, createCalendar, updateCalendar, deleteCalendar } from '../api'
 import { localToday, formatMinutes } from '../utils/formatDate'
+import { getReadingStatus } from '../utils/readingStatus'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+const COMPLETED = getReadingStatus('COMPLETED')
+
+// 그날 가장 많이 읽은 책: 쪽수 합 -> 같으면 시간 합 -> 같으면 먼저 나온 책
+// - books: 월별 응답의 그날 책 목록 [{ userBookId, title, coverImageUrl }]
+// - records: 그날 기록 목록 [{ userBookId, pagesRead, readingMinutes }]
+function pickTopBook(books, records) {
+    const totals = new Map()
+    for (const record of records) {
+        const total = totals.get(record.userBookId) ?? { pages: 0, minutes: 0 }
+        total.pages += record.pagesRead ?? 0
+        total.minutes += record.readingMinutes ?? 0
+        totals.set(record.userBookId, total)
+    }
+    const score = (book) => totals.get(book.userBookId) ?? { pages: 0, minutes: 0 }
+    return books.reduce((top, book) => {
+        const a = score(book)
+        const b = score(top)
+        return a.pages > b.pages || (a.pages === b.pages && a.minutes > b.minutes) ? book : top
+    })
+}
+
+// 월별 응답의 각 날짜에 topBook(그날 가장 많이 읽은 책)을 붙임
+// 월별 응답에는 책별 쪽수가 없어서, 책이 2권 이상인 날만 그날 기록(명세 7.3)을 더 불러와 계산
+// 불러오기에 실패하면 첫 책으로
+async function withTopBooks(monthly) {
+    const days = await Promise.all(monthly.days.map(async (day) => {
+        if (day.books.length <= 1) return { ...day, topBook: day.books[0] ?? null }
+        try {
+            return { ...day, topBook: pickTopBook(day.books, await getDailyCalendar(day.date)) }
+        } catch {
+            return { ...day, topBook: day.books[0] }
+        }
+    }))
+    return { ...monthly, days }
+}
 
 // 'YYYY-MM'을 diff달 만큼 옮김 (예: shiftMonth('2026-12', 1) -> '2027-01')
 function shiftMonth(yearMonth, diff) {
@@ -47,35 +83,47 @@ function buildCells(yearMonth) {
     return cells
 }
 
-function DayCell({ date, info, today, selected, onSelect }) {
+// 날짜 한 칸: 날짜 숫자 + 표지 비율(2:3) 칸
+// - info: 그날 월별 정보 (기록이 없으면 undefined), info.topBook = 그날 가장 많이 읽은 책
+// - completed: 그 책을 이날 완독했는지
+function DayCell({ date, info, today, selected, completed, onSelect }) {
     const day = Number(date.slice(8))
     const weekday = new Date(date).getUTCDay() // 'YYYY-MM-DD'는 UTC 자정으로 읽혀서 UTC 요일이 그 날짜의 요일
     const dayColor = weekday === 0 ? 'error.main' : weekday === 6 ? 'primary.light' : 'text.primary'
+    const book = info?.topBook
+    const moreBooks = info ? info.books.length - 1 : 0
     return <ButtonBase
         onClick={() => onSelect(date)}
-        aria-label={`${formatDay(date)}${info ? `, ${info.totalPagesRead}쪽` : ''}`}
+        aria-label={`${formatDay(date)}${info ? `, ${book?.title ?? ''}${moreBooks > 0 ? ` 외 ${moreBooks}권` : ''}, ${info.totalPagesRead}쪽` : ''}${completed ? ', 완독' : ''}`}
         sx={{
             width: '100%', minWidth: 0,
-            height: { xs: 56, sm: 104 }, p: 0.5, borderRadius: 1, flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start',
+            p: 0.5, borderRadius: 1, flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start',
             border: 2, borderColor: date === today ? 'secondary.main' : 'transparent',
             bgcolor: selected ? 'action.selected' : 'transparent',
             '&:hover': { bgcolor: selected ? 'action.selected' : 'action.hover' },
         }}
     >
         <Typography sx={{ fontSize: 13, fontWeight: 700, color: dayColor, textAlign: 'left', lineHeight: 1.4 }}>{day}</Typography>
-        {info && <>
-            {/* 넓은 화면: 썸네일 (이미지가 없으면 첫 책 제목을 적은 색 칸) */}
-            <Box sx={{ display: { xs: 'none', sm: 'block' }, flex: 1, minHeight: 0, my: 0.25, borderRadius: 0.5, overflow: 'hidden', bgcolor: 'primary.light' }}>
-                {info.thumbnailUrl
-                    ? <Box component="img" src={info.thumbnailUrl} alt="" sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-                    : <Typography noWrap sx={{ color: '#fff', fontSize: 11, fontWeight: 700, px: 0.5, pt: 0.5, textAlign: 'left' }}>{info.books[0]?.title}</Typography>}
-            </Box>
-            {/* 좁은 화면: 점으로만 */}
-            <Box sx={{ display: { xs: 'block', sm: 'none' }, width: 8, height: 8, borderRadius: '50%', bgcolor: 'secondary.main', mx: 'auto', mt: 0.5 }} />
-            <Typography sx={{ display: { xs: 'none', sm: 'block' }, fontSize: 11, color: 'text.secondary', textAlign: 'left', lineHeight: 1.3 }}>
-                {info.totalPagesRead}쪽{info.books.length > 1 ? ` · +${info.books.length - 1}권` : ''}
-            </Typography>
-        </>}
+        {/* 표지 칸: 가장 많이 읽은 책의 표지 -> 표지가 없으면 제목을 적은 색 칸 -> 기록이 없는 날은 빈 회색 칸 */}
+        <Box sx={{ position: 'relative', aspectRatio: '2 / 3', mt: 0.25, borderRadius: 0.5, overflow: 'hidden', bgcolor: info ? 'primary.light' : 'action.hover' }}>
+            {book?.coverImageUrl
+                ? <Box component="img" src={book.coverImageUrl} alt="" sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                : book && <Typography sx={{
+                    display: { xs: 'none', sm: '-webkit-box' }, WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                    color: '#fff', fontSize: 11, fontWeight: 700, lineHeight: 1.35, px: 0.5, pt: 0.5, textAlign: 'left', wordBreak: 'keep-all',
+                }}>{book.title}</Typography>}
+            {/* 그날 읽은 책이 더 있으면 오른쪽 위에 +N */}
+            {moreBooks > 0 && <Box component="span" sx={{
+                display: { xs: 'none', sm: 'block' }, position: 'absolute', top: 4, right: 4, px: 0.5, borderRadius: 999,
+                bgcolor: 'rgba(0,0,0,.55)', color: '#fff', fontSize: 10, fontWeight: 700, lineHeight: 1.5,
+            }}>+{moreBooks}</Box>}
+            {/* 이날 완독한 책이면 아래 가운데 배지 */}
+            {completed && <Box component="span" sx={{
+                display: { xs: 'none', sm: 'block' }, position: 'absolute', left: '50%', bottom: 6, transform: 'translateX(-50%)',
+                px: 0.75, py: 0.25, borderRadius: 999, whiteSpace: 'nowrap',
+                bgcolor: COMPLETED.color, color: '#fff', fontSize: 10, fontWeight: 700, lineHeight: 1.4, boxShadow: '0 1px 3px rgba(0,0,0,.3)',
+            }}>{COMPLETED.label}</Box>}
+        </Box>
     </ButtonBase>
 }
 
@@ -102,7 +150,7 @@ function CalendarPage({ books, onOpenBook, onRecordChanged }) {
             setMonthly(null)
             setMonthlyError('')
             try {
-                const data = await getMonthlyCalendar(yearMonth)
+                const data = await withTopBooks(await getMonthlyCalendar(yearMonth))
                 if (active) setMonthly(data)
             } catch {
                 if (active) setMonthlyError('캘린더를 불러오지 못했습니다. 서버 연결을 확인해 주세요.')
@@ -172,6 +220,8 @@ function CalendarPage({ books, onOpenBook, onRecordChanged }) {
     const [year, month] = yearMonth.split('-').map(Number)
     const dayInfo = new Map((monthly?.days ?? []).map((day) => [day.date, day]))
     const summary = monthly?.summary
+    const completedOn = new Map(books.map((book) => [String(book.userBookId), book.completedAt])) // 내 서재 책별 완독일
+    const isCompleted = (date, info) => Boolean(info?.topBook) && completedOn.get(String(info.topBook.userBookId)) === date
 
     return <Box sx={{ maxWidth: 900, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 3 }}>
         <Paper sx={{ p: { xs: 1.5, sm: 3 } }}>
@@ -196,7 +246,10 @@ function CalendarPage({ books, onOpenBook, onRecordChanged }) {
                     sx={{ textAlign: 'center', fontWeight: 700, color: index === 0 ? 'error.main' : index === 6 ? 'primary.light' : 'text.secondary' }}
                 >{weekday}</Typography>)}
                 {buildCells(yearMonth).map((date, index) => date
-                    ? <DayCell key={date} date={date} info={dayInfo.get(date)} today={today} selected={date === selectedDate} onSelect={setSelectedDate} />
+                    ? <DayCell
+                        key={date} date={date} info={dayInfo.get(date)} today={today} selected={date === selectedDate}
+                        completed={isCompleted(date, dayInfo.get(date))} onSelect={setSelectedDate}
+                    />
                     : <Box key={`empty-${index}`} />)}
             </Box>
         </Paper>

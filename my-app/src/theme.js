@@ -1,6 +1,6 @@
 import { createTheme } from '@mui/material/styles'
 
-// AIVLE 서재 테마 (잉크 네이비 + 밝은 원목)
+// RE: VIEW 테마 (잉크 네이비 + 밝은 원목)
 const theme = createTheme({
   palette: {
     primary: { main: '#1b2a4a', light: '#3d5a99', contrastText: '#fff' },

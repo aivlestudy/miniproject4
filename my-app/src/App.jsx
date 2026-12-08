@@ -275,14 +275,18 @@ function App() {
       // 3. 응답의 b64_json을 Data URL로 변환
       const coverImageUrl = `data:image/png;base64,${b64}`
 
-      // 4. 변환한 Data URL을 json-server에 저장 (PATCH, coverImageUrl만)
-      await updateBook(userBookId, { coverImageUrl }).catch(() => {
-        throw new Error('표지 저장에 실패했습니다. json-server 0.17.4 실행 상태를 확인해 주세요.')
+      // 4. 변환한 Data URL을 서버에 저장 (PATCH /user-books/{id}, coverImageUrl만)
+      // 백엔드가 Supabase Storage에 올리고 수정된 서재 항목을 돌려줌 (coverImageUrl = 공개 HTTPS 주소)
+      // 서버가 에러를 주면 그 문구, 연결이 안 되면 기본 문구
+      const saved = await updateBook(userBookId, { coverImageUrl }).catch((error) => {
+        throw new Error(error.status ? error.message : '표지 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.')
       })
 
-      // 5. 화면 상태 업데이트
+      // 5. 서버가 돌려준 URL로 화면 상태 업데이트 (Base64 대신)
       setBooks((current) => current.map((book) =>
-        book.userBookId === userBookId ? { ...book, coverImageUrl } : book))
+        book.userBookId === userBookId
+          ? { ...book, coverImageUrl: saved.coverImageUrl, coverImageStatus: saved.coverImageStatus }
+          : book))
       setNotice('AI 표지를 저장했습니다.')
     } catch (error) {
       setNotice(error instanceof TypeError ? '표지 생성 서버에 연결할 수 없습니다.' : error.message)

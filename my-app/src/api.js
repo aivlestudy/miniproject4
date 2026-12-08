@@ -40,7 +40,7 @@ export class ApiError extends Error {
 
 // 실패 응답에서 에러 코드 찾기
 // - 명세 형식: { status, code, message }
-// - 지금 백엔드: { message: 'DUPLICATE_EMAIL' } (code 없이 message에 코드)
+// - 예전 백엔드 형식: { message: 'DUPLICATE_EMAIL' } (code 없이 message에 코드)
 function errorCodeOf(body) {
   if (body?.code) return body.code
   if (/^[A-Z_]+$/.test(body?.message ?? '')) return body.message
@@ -48,19 +48,13 @@ function errorCodeOf(body) {
 }
 
 // 실패 응답에서 화면에 보여 줄 문구 고르기
+// 백엔드 응답 { status, code, message, fields }의 message는 화면용 한글 문구
+// (400 입력 규칙 위반이면 첫 번째 fields[].reason과 같은 문구). 한글이 아니면 코드별 문구로 대신함
 function errorMessageOf(status, body, code, fallback) {
+  if (/[가-힣]/.test(body?.message ?? '')) return body.message
   if (code && ERROR_MESSAGES[code]) return ERROR_MESSAGES[code]
-  if (body?.code && body?.message) return body.message // 명세 형식인데 모르는 코드면 서버 문구 그대로
-  if (status === 400) {
-    // 지금 백엔드의 400: 입력 규칙 위반은 errors[].defaultMessage에, 그 밖의 400은 message에 한글 문구
-    // (message가 영어 'Validation failed...'면 쓰지 않음)
-    const firstError = body?.errors?.[0]?.defaultMessage
-    if (firstError) return firstError
-    if (/[가-힣]/.test(body?.message ?? '')) return body.message
-    return ERROR_MESSAGES.INVALID_INPUT
-  }
+  if (status === 400) return ERROR_MESSAGES.INVALID_INPUT
   if (status >= 500) return ERROR_MESSAGES.INTERNAL_ERROR
-  if (body?.message) return body.message // 지금 백엔드: 404, 409, 422 등은 message에 한글 문구
   return fallback
 }
 
@@ -499,7 +493,7 @@ export async function generateCover({ title, author, content, quality }) {
 }
 
 // 백엔드 에러 코드 -> 화면에 보여 줄 문구 (명세 1.4)
-// 명세는 message에 화면용 문구를 주기로 했지만, 지금 백엔드는 message에 코드를 보내서 프런트에서 바꿈
+// 서버 문구가 한글이 아닐 때 쓰는 대신 문구 (AI_* 는 Vite 표지 생성 서버의 에러)
 const ERROR_MESSAGES = {
   INVALID_INPUT: '입력값을 확인해 주세요.',
   AI_SAFETY_REJECTED: 'AI 안전 필터에 걸렸습니다. 내용을 바꿔 다시 시도해 주세요.',

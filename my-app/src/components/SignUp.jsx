@@ -51,8 +51,7 @@ function SignUp({ onSignUp, onNavigate }) {
     }
 
     const left = <Box sx={{ my: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.5, textAlign: 'center' }}>
-        <Logo size={72} />
-        <Typography variant="h5" component="p" color="primary">AIVLE 서재</Typography>
+        <Logo size={160} />
         <Typography color="text.secondary" sx={{ wordBreak: 'keep-all' }}>
             이메일 하나로 나만의 서재를 시작하세요.<br />이름이나 닉네임은 받지 않아요.
         </Typography>

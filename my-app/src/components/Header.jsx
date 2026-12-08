@@ -1,6 +1,5 @@
 import AppBar from '@mui/material/AppBar'
 import Toolbar from '@mui/material/Toolbar'
-import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
 import ButtonBase from '@mui/material/ButtonBase'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
@@ -18,9 +17,8 @@ function Header({ page, user, onNavigate, onCalendar, onMyShelf, onLogout }) {
   const onAuthPage = page === 'login' || page === 'signup'
   return <AppBar position="sticky" elevation={0} sx={{ bgcolor: 'background.paper', color: 'primary.main', borderBottom: 1, borderColor: 'divider' }}>
     <Toolbar sx={{ maxWidth: 1100, width: '100%', mx: 'auto' }}>
-      <ButtonBase onClick={() => onNavigate('list')} sx={{ gap: 1.25, flexGrow: 1, justifyContent: 'flex-start', alignItems: 'center' }}>
-        <Logo size={32} />
-        <Typography variant="h6" component="span">RE: VIEW</Typography>
+      <ButtonBase onClick={() => onNavigate('list')} aria-label="RE: VIEW 홈" sx={{ flexGrow: 1, justifyContent: 'flex-start', alignItems: 'center' }}>
+        <Logo size={48} />
       </ButtonBase>
       {page !== 'list' && <Button startIcon={<ArrowBackIcon />} onClick={() => onNavigate('list')}>홈</Button>}
       {user
