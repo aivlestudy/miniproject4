@@ -5,6 +5,7 @@ import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
 import Alert from '@mui/material/Alert'
 import PublicBookItem from './PublicBookItem'
+import AddBookSlot from './AddBookSlot'
 import ShelfSkeleton, { BookItemSkeleton } from './ShelfSkeleton'
 import { SHELF_SX } from './shelfStyle'
 import { getPublicUserBooks } from '../api'
@@ -17,7 +18,8 @@ const SKELETON_COUNT = 10 // 불러오는 동안 보여 줄 빈 책 수
 // - isMine(item): 내 서재의 책인지 (App이 내 서재 목록으로 판단)
 // - onSelect(item): 책을 누르면 (내 책이면 내 서재 상세, 아니면 읽기 전용 상세)
 // - onOpenMember(memberId): 작성자 이름을 누르면 (그 회원의 서재로)
-function PublicShelf({ isMine, onSelect, onOpenMember }) {
+// - onCreate(): 서가 맨 앞의 '새 책 꽂기'를 누르면 (내 서재와 같은 책 찾기 화면으로)
+function PublicShelf({ isMine, onSelect, onOpenMember, onCreate }) {
   const [result, setResult] = useState({ content: [], page: 0, totalElements: 0, hasNext: false })
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -62,15 +64,16 @@ function PublicShelf({ isMine, onSelect, onOpenMember }) {
       </Typography>
     </Box>
 
-    {/* 상태별 화면: 로딩(스켈레톤 서가) -> 에러 -> 빈 결과 -> 서가 */}
+    {/* 상태별 화면: 로딩(스켈레톤 서가) -> 에러 -> (빈 목록 안내 +) 서가 */}
     {loading
       ? <ShelfSkeleton count={SKELETON_COUNT} label="모두의 서재를 불러오는 중" />
       : error && result.content.length === 0
       ? <Alert severity="error" sx={{ maxWidth: 600, mx: 'auto' }}>{error}</Alert>
-      : result.content.length === 0
-      ? <Typography color="text.secondary" sx={{ textAlign: 'center', py: 6 }}>아직 공개된 리뷰가 없어요. 내 책장에서 책을 꽂아 보세요.</Typography>
       : <>
+        {result.content.length === 0 && <Typography color="text.secondary" sx={{ textAlign: 'center', mb: 2 }}>아직 공개된 리뷰가 없어요. 첫 책을 꽂아 보세요.</Typography>}
         <Box sx={SHELF_SX}>
+          {/* 맨 앞 칸: 새 책 꽂기 (최신순 목록이라 앞에 둠) */}
+          <AddBookSlot onCreate={onCreate} />
           {result.content.map((item) => <PublicBookItem key={item.userBookId} item={item} mine={isMine(item)} onSelect={onSelect} onOpenMember={onOpenMember} />)}
           {/* 더 보기를 불러오는 동안 뒤에 빈 책을 붙여 둠 */}
           {loadingMore && Array.from({ length: SKELETON_COUNT }, (_, index) => <BookItemSkeleton key={'more-' + index} />)}

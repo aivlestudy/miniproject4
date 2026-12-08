@@ -31,6 +31,7 @@ function App() {
   const [statusSaving, setStatusSaving] = useState(false) // 상세 화면에서 독서 상태를 저장하는 중
   const [pickedBook, setPickedBook] = useState(null) // 전체 도서에서 꽂으려고 고른 책
   const [formBack, setFormBack] = useState('myshelf') // 새로 꽂는 폼에서 취소하면 돌아갈 화면
+  const [pickBack, setPickBack] = useState('myshelf') // 책 찾기 화면에서 취소하면 돌아갈 화면 (내 서재 또는 메인)
   const [user, setUser] = useState(null) // 로그인한 회원 { memberId, email } (없으면 null)
   const [authChecking, setAuthChecking] = useState(true) // 앱 시작 시 로그인 되살리는 중
   const [publicItem, setPublicItem] = useState(null) // 공개 서재에서 고른 다른 회원의 항목
@@ -116,8 +117,8 @@ function App() {
 
   // 화면 전환
   function go(next) { setPage(next); setNotice(''); window.scrollTo(0, 0) }
-  // 새 책 꽂기: 먼저 책 찾기 화면으로
-  function handleCreate() { setSelectedId(null); setPickedBook(null); go('pick') }
+  // 새 책 꽂기: 먼저 책 찾기 화면으로. from: 책 찾기에서 취소하면 돌아갈 화면
+  function handleCreate(from) { setSelectedId(null); setPickedBook(null); setPickBack(from); go('pick') }
   // 찾는 책이 없어서 직접 입력
   function handleManualEntry() { setPickedBook(null); setFormBack('pick'); go('form') }
   function handleSelect(userBookId) { setSelectedId(userBookId); go('detail') }
@@ -322,15 +323,15 @@ function App() {
     <Header page={shownPage} user={user} onNavigate={go} onCalendar={() => go('calendar')} onMyShelf={handleMyShelf} onLogout={handleLogout} />
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
       {/* 메인: 공개 서재 (모든 회원의 읽는 중, 완독 책과 리뷰) */}
-      {shownPage === 'list' && <PublicShelf isMine={(item) => myBookIds.has(String(item.userBookId))} onSelect={handlePublicSelect} onOpenMember={handleOpenMember} />}
+      {shownPage === 'list' && <PublicShelf isMine={(item) => myBookIds.has(String(item.userBookId))} onSelect={handlePublicSelect} onOpenMember={handleOpenMember} onCreate={() => handleCreate('list')} />}
       {shownPage === 'public' && publicItem && <PublicBookDetail item={publicItem} onAddToShelf={() => handleCatalogSelect(publicItem.bookId, 'public')} onOpenMember={handleOpenMember} onBack={() => go(publicBack)} />}
       {/* 다른 회원의 서재 (읽기 전용) */}
       {shownPage === 'member' && memberId !== null && <MemberShelf memberId={memberId} onSelect={(item) => handlePublicSelect(item, 'member')} onBack={() => go('list')} />}
       {/* 내 서재 */}
-      {shownPage === 'myshelf' && <BookList books={sorted} searchedBooks={searched} statusBooks={byStatus} status={status} onStatus={setStatus} loading={loading} error={error} search={search} onSearch={setSearch} category={category} onCategory={setCategory} sort={sort} onSort={setSort} onSelect={handleSelect} onCreate={handleCreate} />}
+      {shownPage === 'myshelf' && <BookList books={sorted} searchedBooks={searched} statusBooks={byStatus} status={status} onStatus={setStatus} loading={loading} error={error} search={search} onSearch={setSearch} category={category} onCategory={setCategory} sort={sort} onSort={setSort} onSelect={handleSelect} onCreate={() => handleCreate('myshelf')} />}
       {shownPage === 'form' && <BookForm book={selected} catalogBook={pickedBook} onSubmit={handleSave} onCancel={() => go(selected ? 'detail' : formBack)} />}
       {shownPage === 'calendar' && <CalendarPage books={books} onOpenBook={handleSelect} onRecordChanged={handleRecordChanged} />}
-      {shownPage === 'pick' && <BookPicker onPick={(bookId) => handleCatalogSelect(bookId, 'pick')} onManual={handleManualEntry} onCancel={() => go('myshelf')} />}
+      {shownPage === 'pick' && <BookPicker onPick={(bookId) => handleCatalogSelect(bookId, 'pick')} onManual={handleManualEntry} onCancel={() => go(pickBack)} />}
       {shownPage === 'detail' && selected && <BookDetail book={selected} onEdit={() => go('form')} onDelete={handleDelete} onGenerateCover={handleGenerateCover} coverBusy={generatingId !== null} generating={generatingId === selected.userBookId} onStatusChange={handleStatusChange} statusSaving={statusSaving} />}
       {shownPage === 'login' && <LoginForm onLogin={handleLogin} onNavigate={go} />}
       {shownPage === 'signup' && <SignUp onSignUp={handleSignUp} onNavigate={go} />}
