@@ -5,10 +5,12 @@ import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
 import Alert from '@mui/material/Alert'
 import PublicBookItem from './PublicBookItem'
-import { SHELF_BACKGROUND } from './BookList'
+import ShelfSkeleton, { BookItemSkeleton } from './ShelfSkeleton'
+import { SHELF_SX } from './shelfStyle'
 import { getPublicUserBooks } from '../api'
 
 const PAGE_SIZE = 20
+const SKELETON_COUNT = 10 // 불러오는 동안 보여 줄 빈 책 수
 
 // 메인(홈): 공개 서재 (명세 4.8 GET /user-books/public)
 // - 모든 회원의 읽는 중, 완독 책과 리뷰를 최신순으로. 처음 20개, '더 보기'를 누르면 다음 20개를 이어 붙임
@@ -60,19 +62,18 @@ function PublicShelf({ isMine, onSelect, onOpenMember }) {
       </Typography>
     </Box>
 
-    {/* 상태별 화면: 로딩 -> 에러 -> 빈 결과 -> 서가 */}
+    {/* 상태별 화면: 로딩(스켈레톤 서가) -> 에러 -> 빈 결과 -> 서가 */}
     {loading
-      ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress /></Box>
+      ? <ShelfSkeleton count={SKELETON_COUNT} label="모두의 서재를 불러오는 중" />
       : error && result.content.length === 0
       ? <Alert severity="error" sx={{ maxWidth: 600, mx: 'auto' }}>{error}</Alert>
       : result.content.length === 0
       ? <Typography color="text.secondary" sx={{ textAlign: 'center', py: 6 }}>아직 공개된 리뷰가 없어요. 내 책장에서 책을 꽂아 보세요.</Typography>
       : <>
-        <Box sx={{
-          display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 124px)', justifyContent: 'center', columnGap: 1, px: 1,
-          background: SHELF_BACKGROUND, borderRadius: 1,
-        }}>
+        <Box sx={SHELF_SX}>
           {result.content.map((item) => <PublicBookItem key={item.userBookId} item={item} mine={isMine(item)} onSelect={onSelect} onOpenMember={onOpenMember} />)}
+          {/* 더 보기를 불러오는 동안 뒤에 빈 책을 붙여 둠 */}
+          {loadingMore && Array.from({ length: SKELETON_COUNT }, (_, index) => <BookItemSkeleton key={'more-' + index} />)}
         </Box>
         {/* 더 보기 중 실패하면 목록은 두고 안내만 */}
         {error && <Alert severity="error" sx={{ maxWidth: 600, mx: 'auto', mt: 2 }}>{error}</Alert>}

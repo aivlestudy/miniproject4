@@ -3,11 +3,12 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
-import CircularProgress from '@mui/material/CircularProgress'
+import Skeleton from '@mui/material/Skeleton'
 import Alert from '@mui/material/Alert'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import PublicBookItem from './PublicBookItem'
-import { SHELF_BACKGROUND } from './BookList'
+import ShelfSkeleton from './ShelfSkeleton'
+import { SHELF_SX } from './shelfStyle'
 import READING_STATUSES from '../utils/readingStatus'
 import { getMemberProfile, getMemberUserBooks } from '../api'
 
@@ -45,9 +46,21 @@ function MemberShelf({ memberId, onSelect, onBack }) {
     return () => { active = false }
   }, [memberId])
 
-  if (loading) return <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress /></Box>
-
   const backButton = <Button startIcon={<ArrowBackIcon />} onClick={onBack}>모두의 서재로</Button>
+
+  // 불러오는 동안: 실제 화면과 같은 자리에 제목, 권수, 탭, 빈 책을 회색으로 (돌아가기 버튼은 바로 쓸 수 있음)
+  if (loading) return <Box>
+    <Box sx={{ mb: 2 }}>{backButton}</Box>
+    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', mb: 3 }} aria-hidden="true">
+      <Skeleton variant="text" width={200} sx={{ fontSize: 28 }} />
+      <Skeleton variant="text" width={280} sx={{ fontSize: 14, mt: 0.5 }} />
+    </Box>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 1, mb: 3 }} aria-hidden="true">
+      {[56, 96, 80, 72].map((width, index) => <Skeleton key={index} variant="rounded" width={width} height={32} sx={{ borderRadius: 4 }} />)}
+    </Box>
+    <ShelfSkeleton count={10} label="회원의 서재를 불러오는 중" />
+  </Box>
+
   if (error) return <Box sx={{ maxWidth: 600, mx: 'auto' }}>
     <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>
     {backButton}
@@ -81,10 +94,7 @@ function MemberShelf({ memberId, onSelect, onBack }) {
       ? <Typography color="text.secondary" sx={{ textAlign: 'center', py: 6 }}>
         {items.length === 0 ? '아직 서재에 꽂은 책이 없어요.' : '이 상태의 책이 없어요.'}
       </Typography>
-      : <Box sx={{
-        display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 124px)', justifyContent: 'center', columnGap: 1, px: 1,
-        background: SHELF_BACKGROUND, borderRadius: 1,
-      }}>
+      : <Box sx={SHELF_SX}>
         {shown.map((item) => <PublicBookItem key={item.userBookId} item={item} mine={false} onSelect={() => onSelect(withAuthor(item))} />)}
       </Box>}
   </Box>

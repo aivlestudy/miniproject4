@@ -12,7 +12,7 @@ import BookDetail from './components/BookDetail'
 import CalendarPage from './components/CalendarPage'
 import LoginForm from './components/LoginForm'
 import SignUp from './components/SignUp'
-import { matchesStatus } from './utils/readingStatus'
+import { matchesStatus, getReadingStatus } from './utils/readingStatus'
 import { normalizeIsbn } from './utils/isbn'
 import { getBooks, getBook, updateBook, deleteBook, getCatalogBook, addToShelf, login, signUp, logout, restoreLogin, setOnAuthExpired, generateCover } from './api'
 
@@ -28,6 +28,7 @@ function App() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [generatingId, setGeneratingId] = useState(null)
+  const [statusSaving, setStatusSaving] = useState(false) // 상세 화면에서 독서 상태를 저장하는 중
   const [pickedBook, setPickedBook] = useState(null) // 전체 도서에서 꽂으려고 고른 책
   const [formBack, setFormBack] = useState('myshelf') // 새로 꽂는 폼에서 취소하면 돌아갈 화면
   const [user, setUser] = useState(null) // 로그인한 회원 { memberId, email } (없으면 null)
@@ -83,7 +84,7 @@ function App() {
         const data = await getBooks()
         if (active) setBooks(data)
       } catch {
-        if (active) setError('서버에 연결할 수 없습니다. 루트 디렉터리에서 json-server db.json --port 3000을 실행해 주세요.')
+        if (active) setError('서버에 연결할 수 없습니다. 백엔드 서버가 켜져 있는지 확인해 주세요.')
       } finally {
         if (active) setLoading(false)
       }
@@ -101,7 +102,7 @@ function App() {
     let active = true
     async function loadBookDetail(bookId) {
       try {
-        // 1. json-server에서 도서 정보 가져오기 (GET)
+        // 1. 서버에서 내 서재 책 정보 가져오기 (GET)
         const book = await getBook(bookId)
         // 2. 가져온 도서 정보를 화면 상태에 저장
         if (active) setBooks((current) => current.map((item) => String(item.userBookId) === String(book.userBookId) ? book : item))
@@ -150,7 +151,7 @@ function App() {
   }
 
   // 작성자 이름을 누름: 나면 내 책장으로, 다른 회원이면 그 회원의 서재로
-  // (json-server 모드는 작성자 번호가 null이고 모두 내 책이라 내 책장으로)
+  // (mockApi 모드는 작성자 번호가 null이고 모두 내 책이라 내 책장으로)
   function handleOpenMember(id) {
     if (id === null || String(id) === String(user?.memberId)) {
       go('myshelf')
@@ -294,6 +295,25 @@ function App() {
       setGeneratingId(null)
     }
   }
+
+  // 상세 화면에서 독서 상태만 바로 바꾸기 (명세 6.4 PATCH, readingStatus만)
+  // 날짜는 서버가 규칙대로 맞춤. 저장하는 동안 statusSaving으로 상세 화면의 다른 버튼을 잠금
+  async function handleStatusChange(readingStatus) {
+    if (!selected || statusSaving || generatingId !== null || readingStatus === selected.readingStatus) return
+    setStatusSaving(true)
+    setNotice('')
+    try {
+      const saved = await updateBook(selected.userBookId, { readingStatus })
+      // 수정 응답에는 독서 기록 합계(stats)가 없어서 기존 값에 덮어씀
+      setBooks((current) => current.map((book) =>
+        String(book.userBookId) === String(saved.userBookId) ? { ...book, ...saved } : book))
+      setNotice(`독서 상태를 '${getReadingStatus(readingStatus)?.label}'(으)로 바꿨습니다.`)
+    } catch (error) {
+      setNotice(error.status ? error.message : '상태 변경에 실패했습니다. 서버 연결을 확인해 주세요.')
+    } finally {
+      setStatusSaving(false)
+    }
+  }
   // 실제로 보여 줄 화면: 로그인 확인 중이면 대기, 로그인 안 했으면 로그인, 회원가입만 허용
   const needLogin = !user && page !== 'login' && page !== 'signup'
   const shownPage = authChecking ? 'checking' : needLogin ? 'login' : page
@@ -311,7 +331,7 @@ function App() {
       {shownPage === 'form' && <BookForm book={selected} catalogBook={pickedBook} onSubmit={handleSave} onCancel={() => go(selected ? 'detail' : formBack)} />}
       {shownPage === 'calendar' && <CalendarPage books={books} onOpenBook={handleSelect} onRecordChanged={handleRecordChanged} />}
       {shownPage === 'pick' && <BookPicker onPick={(bookId) => handleCatalogSelect(bookId, 'pick')} onManual={handleManualEntry} onCancel={() => go('myshelf')} />}
-      {shownPage === 'detail' && selected && <BookDetail book={selected} onEdit={() => go('form')} onDelete={handleDelete} onGenerateCover={handleGenerateCover} coverBusy={generatingId !== null} generating={generatingId === selected.userBookId} />}
+      {shownPage === 'detail' && selected && <BookDetail book={selected} onEdit={() => go('form')} onDelete={handleDelete} onGenerateCover={handleGenerateCover} coverBusy={generatingId !== null} generating={generatingId === selected.userBookId} onStatusChange={handleStatusChange} statusSaving={statusSaving} />}
       {shownPage === 'login' && <LoginForm onLogin={handleLogin} onNavigate={go} />}
       {shownPage === 'signup' && <SignUp onSignUp={handleSignUp} onNavigate={go} />}
     </Container>
