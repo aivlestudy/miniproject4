@@ -143,7 +143,7 @@ export const getMemberUserBooks = () => getBooks()
 // 서버가 할 일을 흉내 냄 (새 도서 추가 -> 중복 확인 -> 공통 도서 정보 합치기 -> 날짜 채우기)
 // 명세: 직접 입력한 책은 제목, 저자가 같은 책이 있어도 새로 만듦 (고르지 않은 건 회원의 선택)
 // 단, 같은 ISBN의 책이 이미 있으면 새로 만들지 않고 그 책을 씀 (입력한 제목, 저자는 버림)
-export async function addToShelf({ bookId, newBook, readingStatus, rating, content }) {
+export async function addToShelf({ bookId, newBook, readingStatus, rating, content, startedAt, completedAt }) {
   const sameIsbn = newBook?.isbn ? await request(`/catalog?isbn=${newBook.isbn}`) : []
   const id = bookId ?? sameIsbn[0]?.id ?? (await request('/catalog', 'POST', { isbn: null, ...newBook, createdAt: new Date().toISOString() })).id
   const exists = await request(`/books?catalogNo=${id}`)
@@ -159,8 +159,9 @@ export async function addToShelf({ bookId, newBook, readingStatus, rating, conte
     author: book.author,
     category: book.category,
     readingStatus,
-    startedAt: readingStatus === 'WANT_TO_READ' ? null : today,
-    completedAt: readingStatus === 'COMPLETED' ? today : null,
+    // 보낸 날짜가 있으면 그 날짜 (완독이면 시작일이 없을 때 완독일과 같은 날)
+    startedAt: readingStatus === 'WANT_TO_READ' ? null : startedAt ?? (readingStatus === 'COMPLETED' ? completedAt ?? today : today),
+    completedAt: readingStatus === 'COMPLETED' ? completedAt ?? today : null,
     rating,
     content,
     coverImageUrl: null,
@@ -187,7 +188,7 @@ async function allCalendars() {
     .sort((a, b) => a.readingDate.localeCompare(b.readingDate) || a.calendarId - b.calendarId)
 }
 
-// 백엔드처럼 그 달 기록을 날짜별로 묶음
+// 백엔드처럼 그 달 기록을 날짜별로 묶음 + 그 달과 겹치는 읽은 기간(periods)
 export async function getMonthlyCalendar(yearMonth) {
   const records = (await allCalendars()).filter((record) => record.readingDate.startsWith(yearMonth))
   const byDate = new Map()
@@ -216,7 +217,18 @@ export async function getMonthlyCalendar(yearMonth) {
       totalReadingMinutes: days.reduce((sum, d) => sum + d.totalReadingMinutes, 0),
     },
     days,
+    periods: await monthPeriods(yearMonth),
   }
+}
+
+// 읽은 기간이 그 달과 겹치는 서재 책 (시작일 ~ 완독일, 읽는 중이면 오늘까지)
+async function monthPeriods(yearMonth) {
+  const first = `${yearMonth}-01`
+  const last = `${yearMonth}-31` // 날짜 문자열 비교라 31일로 둬도 그 달 끝까지
+  const today = localToday()
+  return (await request('/books'))
+    .filter((book) => book.startedAt && book.startedAt <= last && (book.completedAt ?? today) >= first)
+    .map((book) => ({ userBookId: book.id, title: book.title, coverImageUrl: book.coverImageUrl ?? null, startedAt: book.startedAt, completedAt: book.completedAt ?? null }))
 }
 
 export async function getDailyCalendar(date) {

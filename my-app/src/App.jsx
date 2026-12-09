@@ -190,19 +190,24 @@ function App() {
   // 입력 검사는 BookForm에서 끝난 상태
   async function handleSave(form) {
     const values = { title: form.title.trim(), author: form.author.trim(), content: form.content.trim(), rating: Number(form.rating), category: form.category }
+    // 읽은 날짜 (명세 6.1, 6.4): 상태에 맞는 칸만, 입력했을 때만 보냄 (비우면 서버가 날짜 규칙대로 채움)
+    const dates = {}
+    if (form.readingStatus !== 'WANT_TO_READ' && form.startedAt) dates.startedAt = form.startedAt
+    if (form.readingStatus === 'COMPLETED' && form.completedAt) dates.completedAt = form.completedAt
     try {
       let saved
       if (pickedBook) {
         // 전체 도서에서 고른 책 꽂기 (명세 POST /user-books): 책은 bookId로, 나머지는 입력값
-        saved = await addToShelf({ bookId: pickedBook.bookId, readingStatus: form.readingStatus, rating: values.rating, content: values.content })
+        saved = await addToShelf({ bookId: pickedBook.bookId, readingStatus: form.readingStatus, rating: values.rating, content: values.content, ...dates })
         setBooks((current) => [saved, ...current])
       } else if (selected) {
-        // 수정 (명세 6.4 PATCH): 독서 상태, 별점, 리뷰 중 바뀐 것만 보냄 (날짜는 서버가 상태에 맞춰 채움)
+        // 수정 (명세 6.4 PATCH): 독서 상태, 별점, 리뷰, 읽은 날짜 중 바뀐 것만 보냄
         // 제목, 저자, 카테고리는 공통 도서 정보라 보내지 않음 (보내면 400). 수정 시각은 서버가 채움
         const edited = {
           readingStatus: form.readingStatus,
           rating: values.rating,
           content: values.content,
+          ...dates,
         }
         const changes = {}
         for (const key in edited) {
@@ -215,7 +220,7 @@ function App() {
         // ISBN은 입력했을 때만 ISBN-13으로 정리해서 보냄 (입력 검사는 BookForm에서 끝남)
         const newBook = { title: values.title, author: values.author, category: values.category }
         if (form.isbn.trim()) newBook.isbn = normalizeIsbn(form.isbn)
-        saved = await addToShelf({ newBook, readingStatus: form.readingStatus, rating: values.rating, content: values.content })
+        saved = await addToShelf({ newBook, readingStatus: form.readingStatus, rating: values.rating, content: values.content, ...dates })
         setBooks((current) => [saved, ...current])
       }
       setSelectedId(null)

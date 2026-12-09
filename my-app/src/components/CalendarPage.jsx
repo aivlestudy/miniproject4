@@ -85,16 +85,20 @@ function buildCells(yearMonth) {
 
 // 날짜 한 칸: 날짜 숫자 + 표지 비율(2:3) 칸
 // - info: 그날 월별 정보 (기록이 없으면 undefined), info.topBook = 그날 가장 많이 읽은 책
-// - completed: 그 책을 이날 완독했는지
-function DayCell({ date, info, today, selected, completed, onSelect }) {
+// - finished: 그날 완독한 내 서재 책 목록 (기록이 없어도 완독일로 표시, 없으면 [])
+// 보여 줄 책: 그날 완독한 책 -> 없으면 가장 많이 읽은 책
+function DayCell({ date, info, today, selected, finished, onSelect }) {
     const day = Number(date.slice(8))
     const weekday = new Date(date).getUTCDay() // 'YYYY-MM-DD'는 UTC 자정으로 읽혀서 UTC 요일이 그 날짜의 요일
     const dayColor = weekday === 0 ? 'error.main' : weekday === 6 ? 'primary.light' : 'text.primary'
-    const book = info?.topBook
-    const moreBooks = info ? info.books.length - 1 : 0
+    const completed = finished.length > 0
+    const book = finished[0] ?? info?.topBook
+    // 그날 책 수: 기록한 책 + 완독한 책 (같은 책은 한 번만)
+    const bookIds = new Set([...(info?.books ?? []), ...finished].map((item) => String(item.userBookId)))
+    const moreBooks = Math.max(bookIds.size - 1, 0)
     return <ButtonBase
         onClick={() => onSelect(date)}
-        aria-label={`${formatDay(date)}${info ? `, ${book?.title ?? ''}${moreBooks > 0 ? ` 외 ${moreBooks}권` : ''}, ${info.totalPagesRead}쪽` : ''}${completed ? ', 완독' : ''}`}
+        aria-label={`${formatDay(date)}${book ? `, ${book.title}${moreBooks > 0 ? ` 외 ${moreBooks}권` : ''}` : ''}${info ? `, ${info.totalPagesRead}쪽` : ''}${completed ? ', 완독' : ''}`}
         sx={{
             width: '100%', minWidth: 0,
             p: 0.5, borderRadius: 1, flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start',
@@ -104,8 +108,8 @@ function DayCell({ date, info, today, selected, completed, onSelect }) {
         }}
     >
         <Typography sx={{ fontSize: 13, fontWeight: 700, color: dayColor, textAlign: 'left', lineHeight: 1.4 }}>{day}</Typography>
-        {/* 표지 칸: 가장 많이 읽은 책의 표지 -> 표지가 없으면 제목을 적은 색 칸 -> 기록이 없는 날은 빈 회색 칸 */}
-        <Box sx={{ position: 'relative', aspectRatio: '2 / 3', mt: 0.25, borderRadius: 0.5, overflow: 'hidden', bgcolor: info ? 'primary.light' : 'action.hover' }}>
+        {/* 표지 칸: 보여 줄 책의 표지 -> 표지가 없으면 제목을 적은 색 칸 -> 기록도 완독도 없는 날은 빈 회색 칸 */}
+        <Box sx={{ position: 'relative', aspectRatio: '2 / 3', mt: 0.25, borderRadius: 0.5, overflow: 'hidden', bgcolor: book ? 'primary.light' : 'action.hover' }}>
             {book?.coverImageUrl
                 ? <Box component="img" src={book.coverImageUrl} alt="" sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                 : book && <Typography sx={{
@@ -220,8 +224,17 @@ function CalendarPage({ books, onOpenBook, onRecordChanged }) {
     const [year, month] = yearMonth.split('-').map(Number)
     const dayInfo = new Map((monthly?.days ?? []).map((day) => [day.date, day]))
     const summary = monthly?.summary
-    const completedOn = new Map(books.map((book) => [String(book.userBookId), book.completedAt])) // 내 서재 책별 완독일
-    const isCompleted = (date, info) => Boolean(info?.topBook) && completedOn.get(String(info.topBook.userBookId)) === date
+    // 완독일별 책 (독서 기록이 없어도 완독한 날 캘린더에 보여 줌)
+    // 월별 응답의 periods(명세 7.3: 이 달과 겹치는 읽은 기간 { userBookId, title, coverImageUrl, startedAt, completedAt })에서
+    // completedAt이 있는 책 = 완독한 책 (읽는 중이면 completedAt이 null)
+    const finishedOn = new Map()
+    for (const period of monthly?.periods ?? []) {
+        if (!period.completedAt) continue
+        if (!finishedOn.has(period.completedAt)) finishedOn.set(period.completedAt, [])
+        finishedOn.get(period.completedAt).push(period)
+    }
+    const finishedOf = (date) => finishedOn.get(date) ?? []
+    const finishedToday = finishedOf(selectedDate)
 
     return <Box sx={{ maxWidth: 900, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 3 }}>
         <Paper sx={{ p: { xs: 1.5, sm: 3 } }}>
@@ -248,7 +261,7 @@ function CalendarPage({ books, onOpenBook, onRecordChanged }) {
                 {buildCells(yearMonth).map((date, index) => date
                     ? <DayCell
                         key={date} date={date} info={dayInfo.get(date)} today={today} selected={date === selectedDate}
-                        completed={isCompleted(date, dayInfo.get(date))} onSelect={setSelectedDate}
+                        finished={finishedOf(date)} onSelect={setSelectedDate}
                     />
                     : <Box key={`empty-${index}`} />)}
             </Box>
@@ -260,12 +273,22 @@ function CalendarPage({ books, onOpenBook, onRecordChanged }) {
                 <Typography variant="h6" component="h2" sx={{ flexGrow: 1 }}>{formatDay(selectedDate)}</Typography>
                 <Button variant="contained" size="small" startIcon={<AddIcon />} onClick={() => setEditor({ record: null })}>기록 추가</Button>
             </Box>
+            {/* 이날 완독한 책 (완독일 기준, 누르면 그 책 상세로) */}
+            {finishedToday.length > 0 && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mb: 1.5 }}>
+                {finishedToday.map((book) => <Paper key={book.userBookId} variant="outlined" sx={{ p: 1.5, display: 'flex', alignItems: 'center', gap: 1.5, borderColor: COMPLETED.color }}>
+                    <Box component="span" sx={{ px: 0.75, py: 0.25, borderRadius: 999, bgcolor: COMPLETED.color, color: '#fff', fontSize: 12, fontWeight: 700, lineHeight: 1.4 }}>{COMPLETED.label}</Box>
+                    <ButtonBase onClick={() => onOpenBook(book.userBookId)} sx={{ fontWeight: 700, fontSize: 16, '&:hover': { textDecoration: 'underline' } }}>
+                        {book.title}
+                    </ButtonBase>
+                    <Typography variant="body2" color="text.secondary">이날 다 읽었어요</Typography>
+                </Paper>)}
+            </Box>}
             {dailyLoading
                 ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress size={28} /></Box>
                 : dailyError
                     ? <Alert severity="error">{dailyError}</Alert>
                     : daily.length === 0
-                        ? <Typography color="text.secondary" sx={{ py: 2 }}>이날은 기록이 없어요.</Typography>
+                        ? <Typography color="text.secondary" sx={{ py: 2 }}>{finishedToday.length > 0 ? '이날 남긴 독서 기록은 없어요.' : '이날은 기록이 없어요.'}</Typography>
                         : <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                             {daily.map((record) => <Paper key={record.calendarId} variant="outlined" sx={{ p: 2 }}>
                                 <Box sx={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 1.5 }}>

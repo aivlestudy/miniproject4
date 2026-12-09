@@ -102,7 +102,7 @@ export function deleteBook(userBookId) {
   return request(`/user-books/${userBookId}`, 'DELETE')
 }
 
-// 수정 (명세 6.4 PATCH): 보낸 필드만 바꿈. 독서 상태를 바꾸면 서버가 날짜를 규칙대로 맞춤
+// 수정 (명세 6.4 PATCH): 보낸 필드만 바꿈. 독서 상태를 바꾸면 서버가 날짜를 규칙대로 맞춤 (startedAt, completedAt을 보내면 그 날짜로)
 // coverImageUrl에 PNG Data URL을 보내면 서버가 Storage에 올리고 공개 URL로 바꿔 저장 (명세 6.6)
 export function updateBook(userBookId, changes) {
   if (USE_MOCK_BOOKS) return mock.updateBook(userBookId, changes)
@@ -113,10 +113,11 @@ export function updateBook(userBookId, changes) {
 // - bookId: 전체 도서에서 고른 책
 // - newBook: 찾는 책이 없어서 직접 입력한 책 { title, author, category, isbn? } (전체 도서에도 새로 추가됨)
 // 둘 중 하나만 보냄. 이미 내 서재에 있는 책이면 409
-export function addToShelf({ bookId, newBook, readingStatus, rating, content }) {
-  if (USE_MOCK_BOOKS) return mock.addToShelf({ bookId, newBook, readingStatus, rating, content })
+// - startedAt, completedAt: 읽은 날짜 'YYYY-MM-DD' (선택, 비우면 서버가 날짜 규칙대로 채움)
+export function addToShelf({ bookId, newBook, readingStatus, rating, content, startedAt, completedAt }) {
+  if (USE_MOCK_BOOKS) return mock.addToShelf({ bookId, newBook, readingStatus, rating, content, startedAt, completedAt })
   const target = bookId ? { bookId } : { newBook }
-  return request('/user-books', 'POST', { ...target, readingStatus, rating, content })
+  return request('/user-books', 'POST', { ...target, readingStatus, rating, content, startedAt, completedAt })
 }
 
 // ── 전체 도서 (명세 5장) ──
@@ -160,7 +161,8 @@ export function getMemberUserBooks(memberId) {
 
 // ── 독서 캘린더 (명세 7장) ──
 // 월별 캘린더 (명세 7.3): yearMonth는 'YYYY-MM'
-// { yearMonth, summary: { readingDays, totalPagesRead, totalReadingMinutes }, days: [{ date, recordCount, totalPagesRead, totalReadingMinutes, books, thumbnailUrl }] }
+// { yearMonth, summary: { readingDays, totalPagesRead, totalReadingMinutes }, days: [{ date, recordCount, totalPagesRead, totalReadingMinutes, books, thumbnailUrl }],
+//   periods: [{ userBookId, title, coverImageUrl, startedAt, completedAt }] }  periods = 이 달과 겹치는 읽은 기간 (completedAt이 null이면 읽는 중)
 export function getMonthlyCalendar(yearMonth) {
   if (USE_MOCK_BOOKS) return mock.getMonthlyCalendar(yearMonth)
   return request(`/calendars/monthly?yearMonth=${yearMonth}`)
