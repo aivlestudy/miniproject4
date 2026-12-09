@@ -215,6 +215,9 @@ sequenceDiagram
 <img width="2518" height="1600" alt="메인에서가져오기" src="https://github.com/user-attachments/assets/2e32c285-ecec-47a8-89f8-2cbaff301b26" />
 <img width="2518" height="1600" alt="메인상세보기" src="https://github.com/user-attachments/assets/f52cf2fa-5830-4253-b6b2-c38b0cb82750" />
 <img width="2518" height="1600" alt="메인화면" src="https://github.com/user-attachments/assets/94fad71b-2aa9-4bfb-80f0-9982d90fc2ea" />
-<img width="2518" height="1600" alt="내책장상세보기" src="https://github.com/user-attachments/assets/bc71c4e9-d5eb-4360-a9cc-9d1b8242909d" />
+<img width="2518" height="1600" alt="내책장상세보기" src="https://github.com/user-attachments/assets/be79e55b-94a1-4b1a-a9c4-ae6749cce41d" />
 <img width="2518" height="1600" alt="내책장" src="https://github.com/user-attachments/assets/8533258c-5320-4053-ade9-75b829bfe54e" />
 <img width="2518" height="1600" alt="캘린더" src="https://github.com/user-attachments/assets/06236661-a8f7-441d-82b5-a5c889f37892" />
+<img width="2518" height="1600" alt="캘린더 기록" src="https://github.com/user-attachments/assets/b433af4a-e3e3-4812-87c0-27b8cd1f2994" />
+<img width="2518" height="1600" alt="새책꼽기" src="https://github.com/user-attachments/assets/4e2268d4-68a7-4903-8a05-ecc4c5604762" />
+<img width="2518" height="1600" alt="다른유저서재" src="https://github.com/user-attachments/assets/6962d5c6-2919-4005-ae2a-452485e11856" />
