@@ -2,6 +2,8 @@ import AppBar from '@mui/material/AppBar'
 import Toolbar from '@mui/material/Toolbar'
 import Button from '@mui/material/Button'
 import ButtonBase from '@mui/material/ButtonBase'
+import Box from '@mui/material/Box'
+import Typography from '@mui/material/Typography'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import LoginIcon from '@mui/icons-material/Login'
 import LogoutIcon from '@mui/icons-material/Logout'
@@ -20,9 +22,14 @@ function Header({ page, user, onNavigate, onCalendar, onMyShelf, onLogout }) {
   const checking = page === 'checking'
   return <AppBar position="sticky" elevation={0} sx={{ bgcolor: 'background.paper', color: 'primary.main', borderBottom: 1, borderColor: 'divider' }}>
     <Toolbar sx={{ maxWidth: 1100, width: '100%', mx: 'auto' }}>
-      <ButtonBase onClick={() => onNavigate('list')} aria-label="RE: VIEW 홈" sx={{ flexGrow: 1, justifyContent: 'flex-start', alignItems: 'center' }}>
-        <Logo size={48} />
+      {/* 로고(고양이) + 서비스 이름: 누르면 홈으로 */}
+      <ButtonBase onClick={() => onNavigate('list')} aria-label="RE: VIEW 홈" sx={{ gap: 1, alignItems: 'center', borderRadius: 1, pr: 1 }}>
+        <Logo mark size={44} />
+        <Typography component="span" sx={{ fontFamily: '"Gowun Batang", serif', fontWeight: 700, fontSize: 24, letterSpacing: 0.5, color: 'primary.main', lineHeight: 1 }}>
+          RE: VIEW
+        </Typography>
       </ButtonBase>
+      <Box sx={{ flexGrow: 1 }} />
       {!checking && page !== 'list' && <Button startIcon={<ArrowBackIcon />} onClick={() => onNavigate('list')}>홈</Button>}
       {checking
         ? null
