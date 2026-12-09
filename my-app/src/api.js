@@ -1,8 +1,4 @@
 import { getAccessToken, getRefreshToken, setTokens, clearTokens } from './tokenStorage'
-import { ApiError } from './apiError'
-import * as mock from './mockApi'
-
-export { ApiError }
 
 // 서버 요청은 모두 이 파일에서 처리
 // 백엔드와 연동할 때는 이 파일만 고치면 되도록 App.jsx에서는 아래 함수만 사용
@@ -10,12 +6,14 @@ export { ApiError }
 // 백엔드 주소 (명세 Base URL /api/v1까지). my-app/.env에 VITE_API_URL을 넣으면 그 값을 씀
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8080/api/v1'
 
-// 테스트용 json-server(mockApi.js)로 흉내 낼지 (평소에는 false = 실제 백엔드)
-// - USE_MOCK_AUTH: 로그인, 회원가입 (가짜 토큰)
-// - USE_MOCK_BOOKS: 도서, 서재, 공개 서재, 회원 서재, 캘린더
-// 가짜 토큰은 실제 백엔드에서 통하지 않으므로 USE_MOCK_BOOKS만 false로 두려면 USE_MOCK_AUTH도 false여야 함
-const USE_MOCK_AUTH = false
-const USE_MOCK_BOOKS = false
+// 실패한 요청 (status로 401, 409 등을, code로 DUPLICATE_EMAIL 등을 구분할 수 있음)
+export class ApiError extends Error {
+  constructor(status, message, code) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
 
 // 실패 응답에서 에러 코드 찾기
 // - 명세 형식: { status, code, message }
@@ -86,26 +84,22 @@ async function request(path, method = 'GET', data, retry = true) {
 // ── 내 서재 (명세 6장) ──
 // 내 서재 목록 (명세 6.2)
 export function getBooks() {
-  if (USE_MOCK_BOOKS) return mock.getBooks()
   return request('/user-books')
 }
 
 // 내 서재 책 상세 (명세 6.3): 독서 기록 합계 stats도 함께 줌
 export function getBook(userBookId) {
-  if (USE_MOCK_BOOKS) return mock.getBook(userBookId)
   return request(`/user-books/${userBookId}`)
 }
 
 // 내 서재에서 빼기 (명세 6.5): 그 책의 독서 기록과 AI 이미지도 함께 지워짐
 export function deleteBook(userBookId) {
-  if (USE_MOCK_BOOKS) return mock.deleteBook(userBookId)
   return request(`/user-books/${userBookId}`, 'DELETE')
 }
 
 // 수정 (명세 6.4 PATCH): 보낸 필드만 바꿈. 독서 상태를 바꾸면 서버가 날짜를 규칙대로 맞춤 (startedAt, completedAt을 보내면 그 날짜로)
 // coverImageUrl에 PNG Data URL을 보내면 서버가 Storage에 올리고 공개 URL로 바꿔 저장 (명세 6.6)
 export function updateBook(userBookId, changes) {
-  if (USE_MOCK_BOOKS) return mock.updateBook(userBookId, changes)
   return request(`/user-books/${userBookId}`, 'PATCH', changes)
 }
 
@@ -115,7 +109,6 @@ export function updateBook(userBookId, changes) {
 // 둘 중 하나만 보냄. 이미 내 서재에 있는 책이면 409
 // - startedAt, completedAt: 읽은 날짜 'YYYY-MM-DD' (선택, 비우면 서버가 날짜 규칙대로 채움)
 export function addToShelf({ bookId, newBook, readingStatus, rating, content, startedAt, completedAt }) {
-  if (USE_MOCK_BOOKS) return mock.addToShelf({ bookId, newBook, readingStatus, rating, content, startedAt, completedAt })
   const target = bookId ? { bookId } : { newBook }
   return request('/user-books', 'POST', { ...target, readingStatus, rating, content, startedAt, completedAt })
 }
@@ -124,7 +117,6 @@ export function addToShelf({ bookId, newBook, readingStatus, rating, content, st
 // 도서 검색: { content, page, size, totalElements, totalPages, hasNext }
 // 조건(모두 선택): keyword(제목, 저자), title, author, isbn, category / page는 0부터, size 기본 20
 export function searchBooks({ keyword, title, author, isbn, category, page = 0, size = 20 } = {}) {
-  if (USE_MOCK_BOOKS) return mock.searchBooks({ keyword, title, author, isbn, category, page, size })
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries({ keyword, title, author, isbn, category, page, size })) {
     if (value !== undefined && value !== null && value !== '') params.set(key, value)
@@ -134,7 +126,6 @@ export function searchBooks({ keyword, title, author, isbn, category, page = 0, 
 
 // 도서 상세: 내 서재에 있으면 그 userBookId, 없으면 null을 함께 돌려줌
 export function getCatalogBook(bookId) {
-  if (USE_MOCK_BOOKS) return mock.getCatalogBook(bookId)
   return request(`/books/${bookId}`)
 }
 
@@ -142,20 +133,17 @@ export function getCatalogBook(bookId) {
 // 홈 화면: 모든 회원(나 포함)의 읽는 중, 완독 책과 리뷰. 꽂은 시각 최신순, 페이지 단위
 // { content: [{ memberId, displayName, userBookId, bookId, title, ... }], page, size, totalElements, totalPages, hasNext }
 export function getPublicUserBooks({ page = 0, size = 20 } = {}) {
-  if (USE_MOCK_BOOKS) return mock.getPublicUserBooks({ page, size })
   return request(`/user-books/public?page=${page}&size=${size}`)
 }
 
 // ── 다른 회원 (명세 4.6, 4.7: 보기만 가능) ──
 // 회원 프로필: { memberId, displayName, readingSummary: { wantToReadCount, readingCount, completedCount } }
 export function getMemberProfile(memberId) {
-  if (USE_MOCK_BOOKS) return mock.getMemberProfile(memberId)
   return request(`/members/${memberId}`)
 }
 
 // 회원 서재: 그 회원의 서재 항목 전체 (내 서재 목록과 같은 형식, 읽고 싶은 책 포함)
 export function getMemberUserBooks(memberId) {
-  if (USE_MOCK_BOOKS) return mock.getMemberUserBooks(memberId)
   return request(`/members/${memberId}/user-books`)
 }
 
@@ -164,45 +152,38 @@ export function getMemberUserBooks(memberId) {
 // { yearMonth, summary: { readingDays, totalPagesRead, totalReadingMinutes }, days: [{ date, recordCount, totalPagesRead, totalReadingMinutes, books, thumbnailUrl }],
 //   periods: [{ userBookId, title, coverImageUrl, startedAt, completedAt }] }  periods = 이 달과 겹치는 읽은 기간 (completedAt이 null이면 읽는 중)
 export function getMonthlyCalendar(yearMonth) {
-  if (USE_MOCK_BOOKS) return mock.getMonthlyCalendar(yearMonth)
   return request(`/calendars/monthly?yearMonth=${yearMonth}`)
 }
 
 // 하루 기록 (명세 7.4): date는 'YYYY-MM-DD'
 export function getDailyCalendar(date) {
-  if (USE_MOCK_BOOKS) return mock.getDailyCalendar(date)
   return request(`/calendars/daily?date=${date}`)
 }
 
 // 책별 기록 (명세 7.2): 이 책의 기록을 읽은 날짜 최근순으로
 export function getBookCalendars(userBookId) {
-  if (USE_MOCK_BOOKS) return mock.getBookCalendars(userBookId)
   return request(`/user-books/${userBookId}/calendars`)
 }
 
 // 기록 작성 (명세 7.1): record = { readingDate, pagesRead, readingMinutes, memo }
 // 읽고 싶은 책에 기록을 남기면 서버가 읽는 중으로 바꾸고 시작일을 기록 날짜로 채움
 export function createCalendar(userBookId, record) {
-  if (USE_MOCK_BOOKS) return mock.createCalendar(userBookId, record)
   return request(`/user-books/${userBookId}/calendars`, 'POST', record)
 }
 
 // 기록 수정 (명세 7.6): 보낸 필드만 바꿈 (책은 바꿀 수 없음, 이미 만든 AI 이미지는 그대로)
 export function updateCalendar(calendarId, changes) {
-  if (USE_MOCK_BOOKS) return mock.updateCalendar(calendarId, changes)
   return request(`/calendars/${calendarId}`, 'PATCH', changes)
 }
 
 // 기록 삭제 (명세 7.7): 응답은 {}
 export function deleteCalendar(calendarId) {
-  if (USE_MOCK_BOOKS) return mock.deleteCalendar(calendarId)
   return request(`/calendars/${calendarId}`, 'DELETE')
 }
 
 // ── 회원 (JWT) ──
 // 로그인: 토큰을 저장하고 { memberId, email }을 돌려줌
 export async function login({ email, password }) {
-  if (USE_MOCK_AUTH) return mock.login({ email, password })
   const result = await request('/auth/login', 'POST', { email, password })
   setTokens(result)
   return { memberId: result.memberId, email: result.email }
@@ -210,7 +191,6 @@ export async function login({ email, password }) {
 
 // 회원가입: 이미 가입된 이메일이면 409
 export function signUp({ email, password }) {
-  if (USE_MOCK_AUTH) return mock.signUp({ email, password })
   return request('/auth/signup', 'POST', { email, password })
 }
 
@@ -223,7 +203,6 @@ export function logout() {
 export async function reissue() {
   const refreshToken = getRefreshToken()
   if (!refreshToken) throw new ApiError(401, '로그인이 필요합니다.')
-  if (USE_MOCK_AUTH) return mock.reissue(refreshToken)
   const tokens = await request('/auth/reissue', 'POST', { refreshToken })
   setTokens(tokens)
   return tokens
@@ -231,7 +210,6 @@ export async function reissue() {
 
 // 내 정보 (명세 4.4): { memberId, email, readingSummary }
 export function getMe() {
-  if (USE_MOCK_AUTH) return mock.getMe()
   return request('/members/me')
 }
 

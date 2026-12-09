@@ -152,9 +152,8 @@ function App() {
   }
 
   // 작성자 이름을 누름: 나면 내 책장으로, 다른 회원이면 그 회원의 서재로
-  // (mockApi 모드는 작성자 번호가 null이고 모두 내 책이라 내 책장으로)
   function handleOpenMember(id) {
-    if (id === null || String(id) === String(user?.memberId)) {
+    if (String(id) === String(user?.memberId)) {
       go('myshelf')
     } else {
       setMemberId(id)

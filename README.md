@@ -25,7 +25,6 @@
 | 프론트엔드 | React 19, Vite, MUI |
 | 백엔드 | Spring Boot (JWT 인증), PostgreSQL(Supabase), Supabase Storage — [aivlestudy/miniproject5](https://github.com/aivlestudy/miniproject5) |
 | AI 표지 | OpenAI Images API (`gpt-image-2`), Vite 개발 서버 미들웨어로 프록시 |
-| 테스트용 데이터 서버 | json-server 0.17.4 (`db.json`, 선택) |
 | 린트 | oxlint |
 
 ## 아키텍처
@@ -88,17 +87,13 @@ flowchart LR
 
 ```
 miniproject4/
-├── db.json                       # main 브랜치에서 쓰던 json-server 데이터 (비어 있음)
 └── my-app/                       # React 앱
-    ├── db.json                   # json-server 테스트 데이터 (비어 있음, 선택)
     ├── server/generateCover.js   # /api/generate-cover 핸들러 (OpenAI 호출)
     ├── vite.config.js            # 위 핸들러를 개발 서버에 연결
     ├── public/logo.png           # RE: VIEW 로고
     └── src/
         ├── App.jsx               # 상태 관리, 화면 전환
-        ├── api.js                # 백엔드 요청 (JWT, 재발급, 에러 문구)
-        ├── mockApi.js            # json-server로 백엔드를 흉내 내는 테스트용 함수
-        ├── apiError.js           # 요청 실패 에러 (status, code)
+        ├── api.js                # 백엔드 요청 (JWT, 재발급, 에러 문구, ApiError)
         ├── tokenStorage.js       # accessToken, refreshToken 보관
         ├── components/           # 화면 컴포넌트 (서가, 상세, 폼, 캘린더 등)
         └── utils/                # categories, formatDate, readingStatus, isbn
@@ -130,14 +125,6 @@ VITE_API_URL=http://localhost:8080/api/v1
 > 수업 예제는 화면에서 OpenAI API 키를 직접 입력하는 방식이지만, 이 프로젝트는 `.env`로 처리했습니다. 키는 Vite 개발 서버만 읽으므로 브라우저에 노출되지 않습니다.
 
 - 표지 생성은 `npm run dev`에서만 동작합니다. (`build` / `preview` 결과물은 미지원)
-
-### 백엔드 없이 실행하기 (json-server, 선택)
-
-`src/api.js` 위쪽의 `USE_MOCK_AUTH`, `USE_MOCK_BOOKS`를 `true`로 바꾸면 회원, 도서, 서재, 캘린더 요청을 json-server로 흉내 냅니다(`src/mockApi.js`). 가짜 토큰을 쓰므로 실제 백엔드와 섞어 쓸 수 없습니다.
-
-```bash
-cd my-app && npx json-server@0.17.4 db.json --port 3000
-```
 
 ## API
 
